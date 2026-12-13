@@ -4,6 +4,9 @@ export class HudController {
   constructor() {
     this.radarCtx = document.getElementById('radar').getContext('2d');
     this.popupLayer = document.getElementById('popup-layer');
+    this.speedLines = document.getElementById('speed-lines');
+    this.speedArc = document.getElementById('speed-arc-fill');
+    this.distBadge = document.getElementById('order-dist');
     this.toastTimer = null;
     this.frameCount = 0;
     this.lastFpsTime = performance.now();
@@ -30,7 +33,7 @@ export class HudController {
 
   updateVehicleLabel(vehicleName) {
     const el = document.getElementById('speed-unit');
-    if (el) el.textContent = `KM/H • ${vehicleName.toUpperCase()}`;
+    if (el) el.textContent = vehicleName.toUpperCase();
   }
 
   updateOrder(state, cash) {
@@ -38,8 +41,8 @@ export class HudController {
     const d = DELIVERIES[state.deliveryIdx];
 
     document.getElementById('phase-label').textContent = isPickup
-      ? 'HQ OVEN PICKUP • PHASE 2'
-      : 'ACTIVE DISPATCH • PHASE 2';
+      ? 'HQ OVEN PICKUP'
+      : 'ACTIVE DISPATCH';
 
     document.getElementById('order-title').textContent = isPickup
       ? 'Fresh Oven Batch Ready (+$45 Bonus)'
@@ -53,10 +56,26 @@ export class HudController {
     document.getElementById('combo-badge').textContent = `×${state.combo} COMBO`;
   }
 
-  updateTelemetry(chassisBody, state, inBed, totalCargo, nitro, trafficCars, renderer) {
+  updateTelemetry(chassisBody, state, inBed, totalCargo, nitro, trafficCars, renderer, turboActive = false) {
     const kmh = Math.round(chassisBody.velocity.length() * 3.6);
     document.getElementById('speed-val').textContent = kmh;
     document.getElementById('nitro-fill').style.width = `${Math.round(nitro)}%`;
+
+    // Forza-style SVG speedometer radial arc sweep (circumference ~201)
+    if (this.speedArc) {
+      const pct = Math.min(1, kmh / 185);
+      this.speedArc.style.strokeDashoffset = `${201 * (1 - pct)}`;
+      this.speedArc.style.stroke = turboActive ? '#38bdf8' : kmh > 110 ? '#ef4444' : '#f59e0b';
+    }
+
+    // Subtle speed-lines vignette on Turbo / high speed
+    if (this.speedLines) {
+      this.speedLines.style.opacity = turboActive ? '0.65' : kmh > 95 ? `${Math.min(0.45, (kmh - 95) / 140)}` : '0';
+    }
+
+    const target = state.missionPhase === 'pickup' ? PIZZA_HQ : DELIVERIES[state.deliveryIdx];
+    const distM = Math.round(Math.hypot(chassisBody.position.x - target.x, chassisBody.position.z - target.z));
+    if (this.distBadge) this.distBadge.textContent = `${distM}m`;
 
     const tRound = Math.round(state.temp);
     document.getElementById('temp-val').textContent = `${tRound}°C`;
@@ -82,7 +101,6 @@ export class HudController {
       document.getElementById('fps-badge').textContent = `${this.fps} FPS • ${renderer.info.render.calls} Calls`;
     }
 
-    const target = state.missionPhase === 'pickup' ? PIZZA_HQ : DELIVERIES[state.deliveryIdx];
     this._drawRadar(chassisBody, target, state.missionPhase === 'pickup', trafficCars);
   }
 

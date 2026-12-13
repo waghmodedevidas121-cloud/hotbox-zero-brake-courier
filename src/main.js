@@ -150,7 +150,7 @@ function animate() {
     world.step(1 / 60, dt, 3);
 
     toyoyo.syncVisuals();
-    cityWorld.update();
+    cityWorld.update(toyoyo.chassisVisual.position);
     trafficMgr.update(dt, toyoyo.chassisBody.position);
 
     const inBed = cargoMgr.update(toyoyo.chassisBody, toyoyo.chassisVisual, state, dt, () => {
@@ -226,7 +226,7 @@ function animate() {
 
     hud.updateTelemetry(
       toyoyo.chassisBody, state, inBed, cargoMgr.items.length,
-      toyoyo.nitro, trafficMgr.cars, engine.renderer
+      toyoyo.nitro, trafficMgr.cars, engine.renderer, toyoyo.turboActive
     );
   }
 
@@ -272,6 +272,7 @@ async function boot() {
     if (v > 3.8) {
       engine.addShake(Math.min(0.42, v * 0.028));
       sound.playImpact(v, 'metal');
+      toyoyo.emitSparks(toyoyo.chassisVisual.position, Math.min(16, Math.round(v * 1.4)));
     }
   });
 
@@ -306,8 +307,8 @@ async function boot() {
   bindInputs();
 
   btn.disabled = false;
-  btn.textContent = `START PHASE 2 SHIFT (${savedSpec.name.toUpperCase()})`;
-  msg.textContent = 'Ready • PizzaCafe HQ, Garage Shop & 5 Car Pack Vehicles online';
+  btn.textContent = `START SHIFT (${savedSpec.name.toUpperCase()})`;
+  msg.textContent = 'Ready • Next-Gen Clearcoat PBR, Wet Asphalt & 3D GPS online';
 
   btn.onclick = async () => {
     await sound.init();

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HOTBOX: Zero-Brake Courier — Phase 2</title>
+  <title>HOTBOX: Zero-Brake Courier — Next-Gen Edition</title>
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
   {
@@ -17,14 +17,18 @@
   <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
 </head>
 <body>
+  <div id="speed-lines"></div>
   <div id="hud">
     <div id="toast"></div>
     <div id="popup-layer"></div>
 
     <div class="card" id="order-card">
       <div class="card-top-row">
-        <div class="label" id="phase-label">ACTIVE DISPATCH • PHASE 2</div>
-        <span class="combo-badge" id="combo-badge">×1 COMBO</span>
+        <div class="label" id="phase-label">ACTIVE DISPATCH</div>
+        <div class="badge-group">
+          <span class="dist-badge" id="order-dist">0m</span>
+          <span class="combo-badge" id="combo-badge">×1 COMBO</span>
+        </div>
       </div>
       <div id="order-title">6× Pepperoni Hotbox Stack</div>
       <div id="order-dest">→ Police Precinct (NE)</div>
@@ -53,10 +57,17 @@
         <div class="nitro-wrap">
           <div class="label">TURBO (SHIFT)</div>
           <div class="nitro-bar"><div id="nitro-fill"></div></div>
+          <div id="speed-unit">TOYOYO HIGHLIGHT 4×4</div>
         </div>
-        <div>
-          <div id="speed-val">0</div>
-          <div id="speed-unit">KM/H • TOYOYO HIGHLIGHT 4×4</div>
+        <div class="speed-dial">
+          <svg viewBox="0 0 96 96" class="dial-svg">
+            <circle cx="48" cy="48" r="38" class="dial-bg" stroke-dasharray="201 240" />
+            <circle cx="48" cy="48" r="38" id="speed-arc-fill" class="dial-fill" stroke-dasharray="201 240" stroke-dashoffset="201" />
+          </svg>
+          <div class="dial-center">
+            <div id="speed-val">0</div>
+            <div class="dial-unit">KM/H</div>
+          </div>
         </div>
       </div>
       <div id="controls-bar">
@@ -106,9 +117,9 @@
 
   <div id="overlay">
     <div class="modal">
-      <div class="badge">PHASE 2 • PIZZACAFE HQ &amp; CAR PACK</div>
+      <div class="badge">NEXT-GEN PBR • PRO3D ENGINE</div>
       <h1>HOTBOX: ZERO-BRAKE COURIER</h1>
-      <p>Drive from <strong>PizzaCafe HQ</strong>, deliver piping-hot stacks, bank cash with persistent saves, upgrade your thermal hotbox &amp; turbo, and unlock all <strong>5 Car Pack vehicles</strong>.</p>
+      <p>Clearcoat automotive PBR, reflective wet-patch asphalt, Mie sunset clouds, filmic speed chromatic aberration, 3D holographic GPS, PizzaCafe HQ &amp; <strong>5 unlockable Car Pack vehicles</strong>.</p>
       <div class="keys-grid">
         <div><kbd>W A S D</kbd> / Arrows — Drive &amp; Steer</div>
         <div><kbd>SHIFT</kbd> — Turbo Boost</div>
