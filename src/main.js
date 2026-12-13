@@ -1,24 +1,30 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { GameEngine } from './core/Engine.js';
-import { loadAllAssets } from './core/AssetLoader.js';
+import { loadAllAssets, loadVehicleAssets } from './core/AssetLoader.js';
+import { SaveManager } from './core/SaveManager.js';
+import { getVehicleSpec } from './vehicle/VehicleCatalog.js';
 import { ToyoyoVehicle } from './vehicle/ToyoyoVehicle.js';
 import { CargoManager } from './cargo/CargoManager.js';
-import { CityWorld, DELIVERIES } from './world/CityWorld.js';
+import { CityWorld, DELIVERIES, PIZZA_HQ } from './world/CityWorld.js';
 import { TrafficManager } from './world/TrafficManager.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { HudController } from './ui/HudController.js';
+import { GarageModal } from './ui/GarageModal.js';
 
 const state = {
   started: false,
+  paused: false,
   finished: false,
+  missionPhase: 'deliver',
+  deliveriesSinceHq: 0,
   deliveryIdx: 0,
   cargoTier: 1,
   temp: 92,
   intact: 100,
-  earned: 0,
   combo: 1,
   dropsTotal: 0,
+  hqCooldown: 0,
 };
 
 const keys = { w: false, s: false, a: false, d: false, space: false, shift: false };
@@ -26,6 +32,7 @@ const keys = { w: false, s: false, a: false, d: false, space: false, shift: fals
 const engine = new GameEngine();
 const sound = new SoundEngine();
 const hud = new HudController();
+const saveMgr = new SaveManager();
 
 const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) });
 world.broadphase = new CANNON.SAPBroadphase(world);
@@ -37,16 +44,28 @@ const matBed = new CANNON.Material('bed');
 const matCargo = new CANNON.Material('cargo');
 const matProp = new CANNON.Material('prop');
 
-world.addContactMaterial(new CANNON.ContactMaterial(matBed, matCargo, { friction: 0.72, restitution: 0.04 }));
+const bedCargoContact = new CANNON.ContactMaterial(matBed, matCargo, { friction: 0.72, restitution: 0.04 });
+world.addContactMaterial(bedCargoContact);
 world.addContactMaterial(new CANNON.ContactMaterial(matCargo, matCargo, { friction: 0.68, restitution: 0.05 }));
 world.addContactMaterial(new CANNON.ContactMaterial(matRoad, matProp, { friction: 0.45, restitution: 0.25 }));
 
-let toyoyo, cargoMgr, cityWorld, trafficMgr;
+let toyoyo, cargoMgr, cityWorld, trafficMgr, garageModal;
 const clock = new THREE.Clock();
+
+function syncStrapPhysics() {
+  const lv = saveMgr.data.upgrades.straps || 0;
+  bedCargoContact.friction = 0.72 + lv * 0.22;
+}
 
 function bindInputs() {
   window.addEventListener('keydown', (e) => {
     const k = e.key.toLowerCase();
+    if (k === 'g' && state.started) {
+      garageModal.toggle();
+      return;
+    }
+    if (state.paused) return;
+
     if (k === 'w' || k === 'arrowup') keys.w = true;
     if (k === 's' || k === 'arrowdown') keys.s = true;
     if (k === 'a' || k === 'arrowleft') keys.a = true;
@@ -72,6 +91,7 @@ function bindInputs() {
     keys.w = keys.s = keys.a = keys.d = keys.space = keys.shift = false;
   });
 
+  document.getElementById('btn-garage').onclick = () => { if (state.started) garageModal.toggle(); };
   document.getElementById('btn-time').onclick = handleTimeCycle;
   document.getElementById('btn-cam').onclick = handleCameraCycle;
   document.getElementById('btn-tier').onclick = handleTierToggle;
@@ -105,15 +125,15 @@ function handleCameraCycle() {
 function handleTierToggle() {
   state.cargoTier = state.cargoTier === 1 ? 2 : 1;
   document.getElementById('btn-tier').textContent = state.cargoTier === 1 ? 'Cargo: Pizza (T)' : 'Cargo: Catering (T)';
-  cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state);
-  hud.updateOrder(state);
+  cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, toyoyo.spec, saveMgr.data.upgrades.straps);
+  hud.updateOrder(state, saveMgr.data.cash);
   hud.showToast(state.cargoTier === 1 ? 'Loaded Tier 1: 6× Pepperoni Pizza Stack' : 'Loaded Tier 2: Pizza + Sushi Board + Cast-Iron Pot');
 }
 
 function handleReset() {
   toyoyo.reset();
-  cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state);
-  hud.showToast('Truck & Hotbox Cargo Reset!');
+  cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, toyoyo.spec, saveMgr.data.upgrades.straps);
+  hud.showToast('Returned to PizzaCafe HQ & Reloaded Cargo!');
 }
 
 function handleMuteToggle() {
@@ -125,7 +145,7 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
 
-  if (state.started && !state.finished) {
+  if (state.started && !state.paused && !state.finished) {
     toyoyo.applyControls(keys, dt, sound);
     world.step(1 / 60, dt, 3);
 
@@ -135,34 +155,73 @@ function animate() {
 
     const inBed = cargoMgr.update(toyoyo.chassisBody, toyoyo.chassisVisual, state, dt, () => {
       state.combo = 1;
-      hud.updateOrder(state);
+      hud.updateOrder(state, saveMgr.data.cash);
       hud.showToast('Cargo spilled out! Combo reset (-18% Intactness)');
       const pt = engine.projectToScreen(toyoyo.chassisVisual.position);
       if (pt.visible) hud.spawnPopup('CARGO SPILLED!', pt.x, pt.y - 30, 'warn');
     });
 
-    state.temp = Math.max(30, state.temp - dt * 0.62);
+    const thermoLv = saveMgr.data.upgrades.thermo || 0;
+    const heatDecay = 0.62 * Math.max(0.32, 1 - thermoLv * 0.22);
+    state.temp = Math.max(30, state.temp - dt * heatDecay);
 
-    const dest = DELIVERIES[state.deliveryIdx];
-    const dist = Math.hypot(toyoyo.chassisBody.position.x - dest.x, toyoyo.chassisBody.position.z - dest.z);
+    if (state.hqCooldown > 0) state.hqCooldown -= dt;
     const kmh = toyoyo.chassisBody.velocity.length() * 3.6;
 
-    if (dist < 4.8 && kmh < 16 && inBed > 0) {
-      const baseTip = (state.temp * 0.45 + state.intact * 0.65) * (inBed / cargoMgr.items.length);
-      const tip = Math.round(baseTip * (1 + (state.combo - 1) * 0.25));
-      state.earned += tip;
-      if (state.temp >= 70 && inBed === cargoMgr.items.length) state.combo++;
-      else state.combo = 1;
+    const hqDist = Math.hypot(toyoyo.chassisBody.position.x - PIZZA_HQ.x, toyoyo.chassisBody.position.z - PIZZA_HQ.z);
+    if (hqDist < 4.5 && kmh < 22 && state.hqCooldown <= 0) {
+      if (state.missionPhase === 'pickup') {
+        state.hqCooldown = 4.0;
+        state.missionPhase = 'deliver';
+        state.deliveriesSinceHq = 0;
+        saveMgr.addCash(45);
+        cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, toyoyo.spec, saveMgr.data.upgrades.straps, 98);
+        cityWorld.setMissionTarget('deliver', state.deliveryIdx);
+        hud.updateOrder(state, saveMgr.data.cash);
+        sound.playDeliveryChime();
+        hud.showToast('Fresh-from-Oven Batch Loaded at PizzaCafe HQ! (+$45 Bonus • 98°C)');
+        const pt = engine.projectToScreen(toyoyo.chassisVisual.position);
+        if (pt.visible) hud.spawnPopup('OVEN FRESH 98°C +$45!', pt.x, pt.y - 40, 'hq');
+      } else if (state.temp < 86 || inBed < cargoMgr.items.length) {
+        state.hqCooldown = 4.5;
+        cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, toyoyo.spec, saveMgr.data.upgrades.straps, 96);
+        sound.playDeliveryChime();
+        hud.showToast('PizzaCafe HQ Drive-Through: Cargo Reheated to 96°C!');
+        const pt = engine.projectToScreen(toyoyo.chassisVisual.position);
+        if (pt.visible) hud.spawnPopup('HQ REHEAT 96°C!', pt.x, pt.y - 36, 'hq');
+      }
+    }
 
-      sound.playDeliveryChime();
-      hud.showToast(`Delivered to ${dest.name}! +$${tip} (×${state.combo} Combo)`);
-      const pt = engine.projectToScreen(toyoyo.chassisVisual.position);
-      if (pt.visible) hud.spawnPopup(`+$${tip} HOT BONUS!`, pt.x, pt.y - 40);
+    if (state.missionPhase === 'deliver') {
+      const dest = DELIVERIES[state.deliveryIdx];
+      const dist = Math.hypot(toyoyo.chassisBody.position.x - dest.x, toyoyo.chassisBody.position.z - dest.z);
 
-      state.deliveryIdx = (state.deliveryIdx + 1) % DELIVERIES.length;
-      cityWorld.setDelivery(state.deliveryIdx);
-      cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state);
-      hud.updateOrder(state);
+      if (dist < 4.8 && kmh < 16 && inBed > 0) {
+        const baseTip = (state.temp * 0.55 + state.intact * 0.72) * (inBed / cargoMgr.items.length);
+        const tip = Math.round(baseTip * (1 + (state.combo - 1) * 0.25));
+        saveMgr.addCash(tip);
+        if (state.temp >= 70 && inBed === cargoMgr.items.length) state.combo++;
+        else state.combo = 1;
+        saveMgr.recordDelivery(state.combo);
+
+        sound.playDeliveryChime();
+        hud.showToast(`Delivered to ${dest.name}! +$${tip} (×${state.combo} Combo)`);
+        const pt = engine.projectToScreen(toyoyo.chassisVisual.position);
+        if (pt.visible) hud.spawnPopup(`+$${tip} HOT BONUS!`, pt.x, pt.y - 40);
+
+        state.deliveryIdx = (state.deliveryIdx + 1) % DELIVERIES.length;
+        state.deliveriesSinceHq++;
+
+        if (state.deliveriesSinceHq >= 2) {
+          state.missionPhase = 'pickup';
+          cityWorld.setMissionTarget('pickup', state.deliveryIdx);
+          hud.showToast('Return to PizzaCafe HQ (Green Pad) for Oven-Fresh Batch or press G for Garage!');
+        } else {
+          cityWorld.setMissionTarget('deliver', state.deliveryIdx);
+          cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, toyoyo.spec, saveMgr.data.upgrades.straps, 92);
+        }
+        hud.updateOrder(state, saveMgr.data.cash);
+      }
     }
 
     hud.updateTelemetry(
@@ -189,9 +248,24 @@ async function boot() {
     msg.textContent = `Loaded ${done}/${total}: ${file}`;
   });
 
+  syncStrapPhysics();
+
   cityWorld = new CityWorld(world, engine.scene, assets, matRoad, matProp, sound);
   trafficMgr = new TrafficManager(world, engine.scene, assets.cityKit.scene, matProp, sound);
-  toyoyo = new ToyoyoVehicle(world, engine.scene, assets, matBed);
+
+  let savedSpec = getVehicleSpec(saveMgr.data.equippedVehicle);
+  let initialVehAssets;
+  try {
+    initialVehAssets = savedSpec.id === 'toyoyo'
+      ? { chassis: assets.chassis, wheelL: assets.wheelL, wheelR: assets.wheelR }
+      : await loadVehicleAssets(savedSpec);
+  } catch (_) {
+    savedSpec = getVehicleSpec('toyoyo');
+    initialVehAssets = { chassis: assets.chassis, wheelL: assets.wheelL, wheelR: assets.wheelR };
+  }
+
+  toyoyo = new ToyoyoVehicle(world, engine.scene, initialVehAssets, matBed, savedSpec, saveMgr.data.upgrades);
+  hud.updateVehicleLabel(savedSpec.name);
 
   toyoyo.chassisBody.addEventListener('collide', (e) => {
     const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
@@ -202,13 +276,38 @@ async function boot() {
   });
 
   cargoMgr = new CargoManager(world, engine.scene, assets, matCargo, sound);
-  cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state);
-  hud.updateOrder(state);
+  cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, toyoyo.spec, saveMgr.data.upgrades.straps);
+  hud.updateOrder(state, saveMgr.data.cash);
+
+  garageModal = new GarageModal(saveMgr, {
+    onToggle: (open) => {
+      state.paused = open;
+      if (open) {
+        keys.w = keys.s = keys.a = keys.d = keys.space = keys.shift = false;
+      }
+    },
+    onSelectVehicle: async (spec) => {
+      const vehAssets = await loadVehicleAssets(spec);
+      toyoyo.swapVehicle(spec, vehAssets, saveMgr.data.upgrades);
+      cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, spec, saveMgr.data.upgrades.straps);
+      hud.updateVehicleLabel(spec.name);
+      hud.updateOrder(state, saveMgr.data.cash);
+      hud.showToast(`Equipped ${spec.name}!`);
+    },
+    onUpgradePurchased: (u, lv) => {
+      syncStrapPhysics();
+      toyoyo.applyUpgrades(saveMgr.data.upgrades);
+      hud.updateOrder(state, saveMgr.data.cash);
+      sound.playDeliveryChime();
+      hud.showToast(`Upgraded ${u.name} to Lv.${lv}!`);
+    },
+  });
+
   bindInputs();
 
   btn.disabled = false;
-  btn.textContent = 'START PHASE 1 SHIFT (TOYOYO 4×4)';
-  msg.textContent = 'Ready • Sunset HDRI, AI Traffic & Turbo Boost online';
+  btn.textContent = `START PHASE 2 SHIFT (${savedSpec.name.toUpperCase()})`;
+  msg.textContent = 'Ready • PizzaCafe HQ, Garage Shop & 5 Car Pack Vehicles online';
 
   btn.onclick = async () => {
     await sound.init();
@@ -217,7 +316,7 @@ async function boot() {
     clock.start();
   };
 
-  window.__HOTBOX_DEBUG__ = { state, chassisBody: toyoyo.chassisBody, renderer: engine.renderer, trafficMgr };
+  window.__HOTBOX_DEBUG__ = { state, saveMgr, toyoyo, chassisBody: toyoyo.chassisBody, renderer: engine.renderer, trafficMgr, garageModal };
   animate();
 }
 

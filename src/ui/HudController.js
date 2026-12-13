@@ -1,4 +1,4 @@
-import { DELIVERIES } from '../world/CityWorld.js';
+import { DELIVERIES, PIZZA_HQ } from '../world/CityWorld.js';
 
 export class HudController {
   constructor() {
@@ -15,7 +15,7 @@ export class HudController {
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    this.toastTimer = setTimeout(() => el.classList.remove('show'), 2800);
   }
 
   spawnPopup(text, screenX, screenY, variant = '') {
@@ -28,11 +28,28 @@ export class HudController {
     setTimeout(() => el.remove(), 1300);
   }
 
-  updateOrder(state) {
+  updateVehicleLabel(vehicleName) {
+    const el = document.getElementById('speed-unit');
+    if (el) el.textContent = `KM/H • ${vehicleName.toUpperCase()}`;
+  }
+
+  updateOrder(state, cash) {
+    const isPickup = state.missionPhase === 'pickup';
     const d = DELIVERIES[state.deliveryIdx];
-    document.getElementById('order-title').textContent = state.cargoTier === 1 ? d.cargoLabel : 'Mixed Catering (Pizza + Sushi + Pot)';
-    document.getElementById('order-dest').textContent = `→ ${d.name}`;
-    document.getElementById('order-progress').textContent = `Delivery ${state.deliveryIdx + 1} of ${DELIVERIES.length} • Earned: $${state.earned}`;
+
+    document.getElementById('phase-label').textContent = isPickup
+      ? 'HQ OVEN PICKUP • PHASE 2'
+      : 'ACTIVE DISPATCH • PHASE 2';
+
+    document.getElementById('order-title').textContent = isPickup
+      ? 'Fresh Oven Batch Ready (+$45 Bonus)'
+      : (state.cargoTier === 1 ? d.cargoLabel : 'Mixed Catering (Pizza + Sushi + Pot)');
+
+    const destEl = document.getElementById('order-dest');
+    destEl.textContent = isPickup ? `→ ${PIZZA_HQ.name} (Green Pad)` : `→ ${d.name}`;
+    destEl.style.color = isPickup ? '#4ade80' : '#fbbf24';
+
+    document.getElementById('order-progress').textContent = `Cash: $${cash} • Delivery ${state.deliveryIdx + 1}/${DELIVERIES.length}`;
     document.getElementById('combo-badge').textContent = `×${state.combo} COMBO`;
   }
 
@@ -43,13 +60,13 @@ export class HudController {
 
     const tRound = Math.round(state.temp);
     document.getElementById('temp-val').textContent = `${tRound}°C`;
-    const tPct = Math.max(5, Math.min(100, ((state.temp - 30) / 65) * 100));
+    const tPct = Math.max(5, Math.min(100, ((state.temp - 30) / 68) * 100));
     const fill = document.getElementById('thermo-fill');
     fill.style.height = `${tPct}%`;
     fill.style.background = tRound > 65 ? 'linear-gradient(to top, #f59e0b, #ef4444)' : 'linear-gradient(to top, #3b82f6, #f59e0b)';
 
     const bedEl = document.getElementById('bed-count');
-    bedEl.textContent = `${inBed}/${totalCargo} IN BED`;
+    bedEl.textContent = `${inBed}/${totalCargo} LOADED`;
     bedEl.classList.toggle('warn', inBed < totalCargo);
 
     const intactEl = document.getElementById('intact-val');
@@ -65,10 +82,11 @@ export class HudController {
       document.getElementById('fps-badge').textContent = `${this.fps} FPS • ${renderer.info.render.calls} Calls`;
     }
 
-    this._drawRadar(chassisBody, DELIVERIES[state.deliveryIdx], trafficCars);
+    const target = state.missionPhase === 'pickup' ? PIZZA_HQ : DELIVERIES[state.deliveryIdx];
+    this._drawRadar(chassisBody, target, state.missionPhase === 'pickup', trafficCars);
   }
 
-  _drawRadar(chassisBody, dest, trafficCars) {
+  _drawRadar(chassisBody, dest, isPickup, trafficCars) {
     const ctx = this.radarCtx;
     const W = 144;
     ctx.clearRect(0, 0, W, W);
@@ -81,6 +99,9 @@ export class HudController {
     }
     const toR = (v) => W / 2 + (v / 130) * (W - 18);
 
+    ctx.fillStyle = '#22c55e';
+    ctx.fillRect(toR(PIZZA_HQ.x) - 4, toR(PIZZA_HQ.z) - 4, 8, 8);
+
     ctx.fillStyle = 'rgba(248, 113, 113, 0.85)';
     for (const c of trafficCars) {
       ctx.beginPath();
@@ -88,7 +109,7 @@ export class HudController {
       ctx.fill();
     }
 
-    ctx.fillStyle = '#f59e0b';
+    ctx.fillStyle = isPickup ? '#4ade80' : '#f59e0b';
     ctx.beginPath(); ctx.arc(toR(dest.x), toR(dest.z), 5.5, 0, Math.PI * 2); ctx.fill();
 
     ctx.fillStyle = '#38bdf8';
