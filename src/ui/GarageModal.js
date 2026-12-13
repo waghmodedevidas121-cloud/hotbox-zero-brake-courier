@@ -1,4 +1,5 @@
 import { VEHICLE_CATALOG, UPGRADE_CATALOG } from '../vehicle/VehicleCatalog.js';
+import { SKIN_CATALOG } from '../vfx/AaaVfxEngine.js';
 
 export class GarageModal {
   constructor(saveMgr, callbacks) {
@@ -15,6 +16,8 @@ export class GarageModal {
     document.getElementById('garage-close').onclick = () => this.close();
     document.getElementById('tab-vehicles').onclick = () => this.setTab('vehicles');
     document.getElementById('tab-upgrades').onclick = () => this.setTab('upgrades');
+    const skinTab = document.getElementById('tab-skins');
+    if (skinTab) skinTab.onclick = () => this.setTab('skins');
   }
 
   toggle() {
@@ -38,22 +41,24 @@ export class GarageModal {
 
   setTab(tab) {
     this.activeTab = tab;
-    document.getElementById('tab-vehicles').classList.toggle('active', tab === 'vehicles');
-    document.getElementById('tab-upgrades').classList.toggle('active', tab === 'upgrades');
     this.render();
   }
 
   render() {
     const d = this.saveMgr.data;
     this.cashEl.textContent = `$${d.cash}`;
-    this.statsEl.textContent = `${d.totalDeliveries} Deliveries • Best ×${d.bestCombo} Combo`;
+    this.statsEl.textContent = `${d.totalDeliveries} Deliveries • Best ×${d.bestCombo} Combo • ${d.nearMisses || 0} Near Misses`;
     document.getElementById('tab-vehicles').classList.toggle('active', this.activeTab === 'vehicles');
     document.getElementById('tab-upgrades').classList.toggle('active', this.activeTab === 'upgrades');
+    const skinTab = document.getElementById('tab-skins');
+    if (skinTab) skinTab.classList.toggle('active', this.activeTab === 'skins');
 
     if (this.activeTab === 'vehicles') {
       this._renderVehicles(d);
-    } else {
+    } else if (this.activeTab === 'upgrades') {
       this._renderUpgrades(d);
+    } else {
+      this._renderSkins(d);
     }
   }
 
@@ -128,7 +133,7 @@ export class GarageModal {
       this.saveMgr.save();
       this.render();
     } catch (err) {
-      btn.textContent = 'UPLOAD GLB TO assets/models/';
+      btn.textContent = 'LOAD FAILED — RETRY';
       btn.disabled = false;
       console.error(err);
     }
@@ -175,6 +180,65 @@ export class GarageModal {
           this.saveMgr.data.upgrades[u.id] = lv + 1;
           this.saveMgr.save();
           if (this.cb.onUpgradePurchased) this.cb.onUpgradePurchased(u, lv + 1);
+          this.render();
+        };
+      }
+
+      card.appendChild(btn);
+      grid.appendChild(card);
+    }
+    this.bodyEl.appendChild(grid);
+  }
+
+  _renderSkins(d) {
+    this.bodyEl.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'shop-grid';
+    const unlocked = d.unlockedSkins || ['factory'];
+    const activeId = d.equippedSkin || 'factory';
+
+    for (const s of SKIN_CATALOG) {
+      const owned = unlocked.includes(s.id);
+      const equipped = activeId === s.id;
+      const canBuy = d.cash >= s.price;
+
+      const card = document.createElement('div');
+      card.className = `shop-card ${equipped ? 'equipped' : ''}`;
+      card.innerHTML = `
+        <div class="shop-card-head">
+          <div>
+            <div class="shop-title">${s.name}</div>
+            <div class="shop-sub">${s.desc}</div>
+          </div>
+          <span class="shop-tag ${equipped ? 'tag-eq' : owned ? 'tag-own' : ''}">
+            ${equipped ? 'ACTIVE' : owned ? 'OWNED' : `$${s.price}`}
+          </span>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.className = 'shop-btn';
+      if (equipped) {
+        btn.textContent = 'EQUIPPED';
+        btn.disabled = true;
+      } else if (owned) {
+        btn.textContent = 'EQUIP ANIMATED SKIN';
+        btn.classList.add('btn-equip');
+        btn.onclick = () => {
+          this.saveMgr.data.equippedSkin = s.id;
+          this.saveMgr.save();
+          if (this.cb.onSelectSkin) this.cb.onSelectSkin(s);
+          this.render();
+        };
+      } else {
+        btn.textContent = canBuy ? `UNLOCK SKIN ($${s.price})` : `NEED $${s.price - d.cash} MORE`;
+        btn.disabled = !canBuy;
+        btn.onclick = () => {
+          if (!this.saveMgr.spendCash(s.price)) return;
+          this.saveMgr.data.unlockedSkins.push(s.id);
+          this.saveMgr.data.equippedSkin = s.id;
+          this.saveMgr.save();
+          if (this.cb.onSelectSkin) this.cb.onSelectSkin(s);
           this.render();
         };
       }

@@ -8,6 +8,7 @@ import { ToyoyoVehicle } from './vehicle/ToyoyoVehicle.js';
 import { CargoManager } from './cargo/CargoManager.js';
 import { CityWorld, DELIVERIES, PIZZA_HQ } from './world/CityWorld.js';
 import { TrafficManager } from './world/TrafficManager.js';
+import { AaaVfxEngine } from './vfx/AaaVfxEngine.js';
 import { SoundEngine } from './audio/SoundEngine.js';
 import { HudController } from './ui/HudController.js';
 import { GarageModal } from './ui/GarageModal.js';
@@ -16,6 +17,7 @@ const state = {
   started: false,
   paused: false,
   finished: false,
+  isRaining: false,
   missionPhase: 'deliver',
   deliveriesSinceHq: 0,
   deliveryIdx: 0,
@@ -33,6 +35,7 @@ const engine = new GameEngine();
 const sound = new SoundEngine();
 const hud = new HudController();
 const saveMgr = new SaveManager();
+const vfx = new AaaVfxEngine(engine.scene);
 
 const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) });
 world.broadphase = new CANNON.SAPBroadphase(world);
@@ -73,6 +76,7 @@ function bindInputs() {
     if (e.code === 'Space') { keys.space = true; e.preventDefault(); }
     if (e.key === 'Shift') keys.shift = true;
     if (k === 'n') handleTimeCycle();
+    if (k === 'p') handleWeatherToggle();
     if (k === 'c') handleCameraCycle();
     if (k === 't') handleTierToggle();
     if (k === 'r') handleReset();
@@ -93,6 +97,8 @@ function bindInputs() {
 
   document.getElementById('btn-garage').onclick = () => { if (state.started) garageModal.toggle(); };
   document.getElementById('btn-time').onclick = handleTimeCycle;
+  const wBtn = document.getElementById('btn-weather');
+  if (wBtn) wBtn.onclick = handleWeatherToggle;
   document.getElementById('btn-cam').onclick = handleCameraCycle;
   document.getElementById('btn-tier').onclick = handleTierToggle;
   document.getElementById('btn-reset').onclick = handleReset;
@@ -115,6 +121,18 @@ function handleTimeCycle() {
   if (cityWorld) cityWorld.setNightMode(preset.isNight);
   if (trafficMgr) trafficMgr.setNightMode(preset.isNight);
   hud.showToast(`Switched to ${preset.name} Shift (Poly Haven HDRI)`);
+}
+
+function handleWeatherToggle() {
+  state.isRaining = !state.isRaining;
+  vfx.setRainMode(state.isRaining);
+  if (cityWorld) cityWorld.setRainMode(state.isRaining);
+  const btn = document.getElementById('btn-weather');
+  if (btn) {
+    btn.textContent = state.isRaining ? 'Rain: ON (P)' : 'Rain: OFF (P)';
+    btn.classList.toggle('active', state.isRaining);
+  }
+  hud.showToast(state.isRaining ? 'Neon Rain Active — Mirror-Wet Asphalt Reflections!' : 'Weather Cleared');
 }
 
 function handleCameraCycle() {
@@ -150,8 +168,18 @@ function animate() {
     world.step(1 / 60, dt, 3);
 
     toyoyo.syncVisuals();
+    const kmh = toyoyo.chassisBody.velocity.length() * 3.6;
+
     cityWorld.update(toyoyo.chassisVisual.position);
-    trafficMgr.update(dt, toyoyo.chassisBody.position);
+    vfx.update(dt, toyoyo.chassisVisual.position, state.temp);
+    trafficMgr.update(dt, toyoyo.chassisBody.position, kmh, (carPos) => {
+      saveMgr.addCash(25);
+      saveMgr.recordNearMiss();
+      hud.updateOrder(state, saveMgr.data.cash);
+      sound.playDeliveryChime();
+      const pt = engine.projectToScreen(carPos);
+      if (pt.visible) hud.spawnPopup('+$25 NEAR MISS!', pt.x, pt.y - 36, 'boost');
+    });
 
     const inBed = cargoMgr.update(toyoyo.chassisBody, toyoyo.chassisVisual, state, dt, () => {
       state.combo = 1;
@@ -166,7 +194,6 @@ function animate() {
     state.temp = Math.max(30, state.temp - dt * heatDecay);
 
     if (state.hqCooldown > 0) state.hqCooldown -= dt;
-    const kmh = toyoyo.chassisBody.velocity.length() * 3.6;
 
     const hqDist = Math.hypot(toyoyo.chassisBody.position.x - PIZZA_HQ.x, toyoyo.chassisBody.position.z - PIZZA_HQ.z);
     if (hqDist < 4.5 && kmh < 22 && state.hqCooldown <= 0) {
@@ -265,6 +292,7 @@ async function boot() {
   }
 
   toyoyo = new ToyoyoVehicle(world, engine.scene, initialVehAssets, matBed, savedSpec, saveMgr.data.upgrades);
+  vfx.applySkinToVehicle(toyoyo.chassisVisual, saveMgr.data.equippedSkin || 'factory');
   hud.updateVehicleLabel(savedSpec.name);
 
   toyoyo.chassisBody.addEventListener('collide', (e) => {
@@ -290,10 +318,17 @@ async function boot() {
     onSelectVehicle: async (spec) => {
       const vehAssets = await loadVehicleAssets(spec);
       toyoyo.swapVehicle(spec, vehAssets, saveMgr.data.upgrades);
+      vfx.applySkinToVehicle(toyoyo.chassisVisual, saveMgr.data.equippedSkin || 'factory');
       cargoMgr.spawn(toyoyo.chassisBody, state.cargoTier, state, spec, saveMgr.data.upgrades.straps);
       hud.updateVehicleLabel(spec.name);
       hud.updateOrder(state, saveMgr.data.cash);
       hud.showToast(`Equipped ${spec.name}!`);
+    },
+    onSelectSkin: (skin) => {
+      vfx.applySkinToVehicle(toyoyo.chassisVisual, skin.id);
+      hud.updateOrder(state, saveMgr.data.cash);
+      sound.playDeliveryChime();
+      hud.showToast(`Equipped Animated Skin: ${skin.name}!`);
     },
     onUpgradePurchased: (u, lv) => {
       syncStrapPhysics();
@@ -308,7 +343,7 @@ async function boot() {
 
   btn.disabled = false;
   btn.textContent = `START SHIFT (${savedSpec.name.toUpperCase()})`;
-  msg.textContent = 'Ready • Next-Gen Clearcoat PBR, Wet Asphalt & 3D GPS online';
+  msg.textContent = 'Ready • v3.0 AAA PBR Architecture, 3D Trees, Flipbook Skins & Neon Rain online';
 
   btn.onclick = async () => {
     await sound.init();
@@ -317,7 +352,7 @@ async function boot() {
     clock.start();
   };
 
-  window.__HOTBOX_DEBUG__ = { state, saveMgr, toyoyo, chassisBody: toyoyo.chassisBody, renderer: engine.renderer, trafficMgr, garageModal };
+  window.__HOTBOX_DEBUG__ = { state, saveMgr, toyoyo, chassisBody: toyoyo.chassisBody, renderer: engine.renderer, trafficMgr, garageModal, vfx };
   animate();
 }
 

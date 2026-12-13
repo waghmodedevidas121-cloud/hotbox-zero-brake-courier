@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HOTBOX: Zero-Brake Courier — Next-Gen Edition</title>
+  <title>HOTBOX: Zero-Brake Courier — v3.0 AAA Edition</title>
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
   {
@@ -73,6 +73,7 @@
       <div id="controls-bar">
         <button class="ctrl-btn garage-cta" id="btn-garage">Garage (G)</button>
         <button class="ctrl-btn active" id="btn-time">Time: Sunset (N)</button>
+        <button class="ctrl-btn" id="btn-weather">Rain: OFF (P)</button>
         <button class="ctrl-btn" id="btn-cam">Cam: Chase (C)</button>
         <button class="ctrl-btn" id="btn-tier">Cargo: Pizza (T)</button>
         <button class="ctrl-btn" id="btn-reset">Reload (R)</button>
@@ -93,14 +94,14 @@
     </div>
   </div>
 
-  <!-- Garage & Upgrades Shop Modal -->
+  <!-- Garage, Upgrades & Animated Flipbook Skins Modal -->
   <div id="garage-overlay" class="hidden">
     <div class="garage-modal">
       <div class="garage-header">
         <div>
           <div class="badge">HOTBOX GARAGE &amp; PIZZACAFE HQ</div>
-          <h2>FLEET &amp; UPGRADES SHOP</h2>
-          <div id="garage-career">0 Deliveries • Best ×1 Combo</div>
+          <h2>FLEET, UPGRADES &amp; SKINS</h2>
+          <div id="garage-career">0 Deliveries • Best ×1 Combo • 0 Near Misses</div>
         </div>
         <div class="garage-header-right">
           <div class="cash-pill" id="garage-cash">$0</div>
@@ -109,7 +110,8 @@
       </div>
       <div class="garage-tabs">
         <button class="tab-btn active" id="tab-vehicles">Car Pack Fleet (5)</button>
-        <button class="tab-btn" id="tab-upgrades">Performance Upgrades (4)</button>
+        <button class="tab-btn" id="tab-upgrades">Upgrades (4)</button>
+        <button class="tab-btn" id="tab-skins">Animated Skins (4)</button>
       </div>
       <div id="garage-body"></div>
     </div>
@@ -117,15 +119,15 @@
 
   <div id="overlay">
     <div class="modal">
-      <div class="badge">NEXT-GEN PBR • PRO3D ENGINE</div>
+      <div class="badge">V3.0 AAA EDITION • 5-SKILL PIPELINE</div>
       <h1>HOTBOX: ZERO-BRAKE COURIER</h1>
-      <p>Clearcoat automotive PBR, reflective wet-patch asphalt, Mie sunset clouds, filmic speed chromatic aberration, 3D holographic GPS, PizzaCafe HQ &amp; <strong>5 unlockable Car Pack vehicles</strong>.</p>
+      <p>UV-Guided Normal-Mapped PBR buildings, 3D branching street trees, 16-frame animated flipbook skins, Neon Rain mirror roads, RVO Near-Miss traffic &amp; <strong>5 unlockable Car Pack vehicles</strong>.</p>
       <div class="keys-grid">
         <div><kbd>W A S D</kbd> / Arrows — Drive &amp; Steer</div>
         <div><kbd>SHIFT</kbd> — Turbo Boost</div>
-        <div><kbd>SPACE</kbd> — Handbrake Drift</div>
-        <div><kbd>G</kbd> — Garage &amp; Upgrades Shop</div>
-        <div><kbd>N</kbd> — Time (Sunset / Night / Day)</div>
+        <div><kbd>SPACE</kbd> — Handbrake Drift (Near Miss!)</div>
+        <div><kbd>G</kbd> — Garage &amp; Animated Skins</div>
+        <div><kbd>N</kbd> / <kbd>P</kbd> — Time &amp; Neon Rain</div>
         <div><kbd>C</kbd> / <kbd>T</kbd> — Camera / Cargo Tier</div>
       </div>
       <button class="primary-btn" id="start-btn" disabled>LOADING 3D ASSETS (0%)...</button>
