@@ -1,23 +1,21 @@
-# HOTBOX: Zero-Brake Courier
+# HOTBOX: Zero-Brake Courier — v3.0 AAA Edition
 
-A browser-native 3D physics courier game built with **Three.js (r170+)**, **cannon-es** (60Hz fixed-timestep `RaycastVehicle` + live rigid-body cargo physics), and **Tone.js** procedural audio.
+Browser-native 3D physics courier game built with **Three.js r170**, **cannon-es**, and **Tone.js**, upgraded with a 5-skill AAA pipeline: **UV-Guided PBR Architecture**, **Low-Poly 3D Branching Street Trees**, **16-Frame Animated Flipbook Vehicle Skins**, **RVO Obstacle-Avoiding AI Traffic**, and **Dynamic Neon Rain Weather**.
 
-## Live Architecture
-- `index.html` — Lightweight entry point with ES module import map
-- `css/style.css` — Tactile diegetic HUD, radar minimap, cargo thermometer & mobile touch controls
-- `src/core/Engine.js` — WebGLRenderer (AgX tone mapping), procedural PMREM studio sky, 3-mode camera rig
-- `src/core/AssetLoader.js` — Streams normalized `.glb` assets asynchronously
-- `src/vehicle/ToyoyoVehicle.js` — `Toyoyo Highlight` 4×4 `RaycastVehicle` with compound pickup bed colliders
-- `src/cargo/CargoManager.js` — Tier 1 (6× `PizzaBoxClosed`) & Tier 2 (Mixed Catering) rigid bodies + rising steam sprites
-- `src/world/CityWorld.js` — `ColorfulCityBasic` district, knockable cones/oil drums, tire rack, animated windsock & delivery beacons
-- `src/audio/SoundEngine.js` — Tone.js RPM engine synth, material-aware impact SFX & delivery chimes
-- `src/ui/HudController.js` — Live telemetry, radar, dispatch progress & touch controls
+- **Play Live:** https://waghmodedevidas121-cloud.github.io/hotbox-zero-brake-courier/
+- **Full Architecture & Roadmap:** See [`BLUEPRINT.md`](./BLUEPRINT.md)
 
 ## Controls
-- **W / S** or **Up / Down** — Throttle / Reverse
-- **A / D** or **Left / Right** — Steer
-- **Space** — Handbrake
-- **C** — Switch Camera (Chase / Cargo Bed / Hood)
-- **T** — Toggle Cargo Tier (6× Pizza Stack / Mixed Catering)
-- **R** — Reload Cargo & Reset Truck
-- **M** — Mute / Unmute Audio
+
+| Key | Action |
+| --- | --- |
+| `W A S D` / Arrow Keys | Drive & Steer |
+| `SHIFT` | Turbo Boost (HDR Chromatic Aberration + Speed Lines) |
+| `SPACE` | Handbrake Drift (Near-Miss AI Traffic for `+$25` Bonus!) |
+| `G` | Open Garage (5 Vehicles, 4 Upgrades, 4 Animated Flipbook Skins) |
+| `N` | Cycle Time of Day (`Sunset` / `Night` / `Day` Poly Haven HDRI) |
+| `P` | Toggle Weather (`Clear` / `Neon Rain` with wet mirror asphalt) |
+| `C` | Cycle Camera (`Chase` / `Hood` / `Orbit`) |
+| `T` | Switch Cargo Tier (`6× Pizza Stack` / `Mixed Catering`) |
+| `R` | Return to PizzaCafe HQ & Reload Cargo |
+| `M` | Toggle Procedural Tone.js Audio |
