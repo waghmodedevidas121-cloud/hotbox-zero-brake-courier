@@ -4,6 +4,8 @@ const DEFAULT_SAVE = {
   cash: 0,
   unlockedVehicles: ['toyoyo'],
   equippedVehicle: 'toyoyo',
+  unlockedSkins: ['factory'],
+  equippedSkin: 'factory',
   upgrades: {
     thermo: 0,
     turbo: 0,
@@ -12,6 +14,7 @@ const DEFAULT_SAVE = {
   },
   totalDeliveries: 0,
   bestCombo: 1,
+  nearMisses: 0,
 };
 
 export class SaveManager {
@@ -31,6 +34,9 @@ export class SaveManager {
         unlockedVehicles: Array.isArray(parsed.unlockedVehicles) && parsed.unlockedVehicles.length
           ? parsed.unlockedVehicles
           : ['toyoyo'],
+        unlockedSkins: Array.isArray(parsed.unlockedSkins) && parsed.unlockedSkins.length
+          ? parsed.unlockedSkins
+          : ['factory'],
       };
     } catch (_) {
       return structuredClone(DEFAULT_SAVE);
@@ -58,6 +64,11 @@ export class SaveManager {
   recordDelivery(combo) {
     this.data.totalDeliveries++;
     if (combo > this.data.bestCombo) this.data.bestCombo = combo;
+    this.save();
+  }
+
+  recordNearMiss() {
+    this.data.nearMisses = (this.data.nearMisses || 0) + 1;
     this.save();
   }
 

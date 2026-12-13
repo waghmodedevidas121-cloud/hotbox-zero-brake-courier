@@ -27,7 +27,6 @@ export class TrafficManager {
     ];
 
     const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.2, 1.6) });
-    const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.22, 0.15) });
 
     for (const ln of lanes) {
       const group = new THREE.Group();
@@ -42,6 +41,7 @@ export class TrafficManager {
 
       const hl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 0.08), headMat);
       hl.position.set(0, 0.72, 1.9);
+      const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.16, 0.12) });
       const tl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 0.08), tailMat);
       tl.position.set(0, 0.72, -1.9);
       group.add(hl, tl);
@@ -62,9 +62,10 @@ export class TrafficManager {
       world.addBody(body);
 
       this.cars.push({
-        group, body, hl,
+        group, body, hl, tailMat,
         axis: ln.axis, dir: ln.dir, fixed: ln.fixed,
         pos: ln.start, baseSpeed: ln.speed, curSpeed: ln.speed,
+        nearMissCd: 0,
       });
     }
   }
@@ -75,9 +76,12 @@ export class TrafficManager {
     }
   }
 
-  update(dt, playerPos) {
+  update(dt, playerPos, playerKmh = 0, onNearMiss = null) {
     const LIMIT = 66;
-    for (const c of this.cars) {
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i];
+      if (c.nearMissCd > 0) c.nearMissCd -= dt;
+
       const cx = c.axis === 'x' ? c.pos : c.fixed;
       const cz = c.axis === 'z' ? c.pos : c.fixed;
 
@@ -86,10 +90,47 @@ export class TrafficManager {
       const forwardDist = c.axis === 'x' ? dx * c.dir : dz * c.dir;
       const lateralDist = Math.abs(c.axis === 'x' ? dz : dx);
 
+      // Recast/RVO-inspired local obstacle avoidance: yield to player & cross-traffic ahead
       let targetSpeed = c.baseSpeed;
-      if (forwardDist > 1.5 && forwardDist < 13 && lateralDist < 3.6) {
+      let braking = false;
+
+      if (forwardDist > 1.5 && forwardDist < 13.5 && lateralDist < 3.6) {
         targetSpeed = 0;
+        braking = true;
         if (forwardDist < 9) this.sound.playHorn();
+      }
+
+      // Check other AI vehicles ahead (intersection yielding)
+      if (!braking) {
+        for (let j = 0; j < this.cars.length; j++) {
+          if (i === j) continue;
+          const o = this.cars[j];
+          const ox = o.axis === 'x' ? o.pos : o.fixed;
+          const oz = o.axis === 'z' ? o.pos : o.fixed;
+          const odx = ox - cx;
+          const odz = oz - cz;
+          const ofwd = c.axis === 'x' ? odx * c.dir : odz * c.dir;
+          const olat = Math.abs(c.axis === 'x' ? odz : odx);
+          if (ofwd > 2.0 && ofwd < 11.0 && olat < 3.4) {
+            targetSpeed = 0;
+            braking = true;
+            break;
+          }
+        }
+      }
+
+      // Dynamic HDR brake lights when yielding
+      if (braking) {
+        c.tailMat.color.setRGB(3.6, 0.18, 0.12);
+      } else {
+        c.tailMat.color.setRGB(1.4, 0.16, 0.12);
+      }
+
+      // Near-Miss Drift Bonus detection (> 55 km/h within 4.8m without crashing)
+      const euclid = Math.hypot(dx, dz);
+      if (onNearMiss && c.nearMissCd <= 0 && playerKmh > 55 && euclid > 2.35 && euclid < 4.85) {
+        c.nearMissCd = 4.5;
+        onNearMiss(c.group.position, Math.round(playerKmh));
       }
 
       c.curSpeed += (targetSpeed - c.curSpeed) * Math.min(1, dt * 6);

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { enableShadows, upgradeBuildingMaterials } from '../core/Engine.js';
+import { applyPbrFacadeToBuilding, createLowPolyStreetTree } from './PbrArchitecture.js';
 
 export const PIZZA_HQ = {
   name: 'HOTBOX PizzaCafe HQ',
@@ -15,6 +16,7 @@ export const DELIVERIES = [
   { name: 'Old Chapel (SW)',      x: -40, z: -34, cargoLabel: '6× Quattro Formaggi Stack' },
 ];
 
+// Multi-layer PBR Wet-Patch Asphalt (Color + Glossy Puddle RoughnessMap + Micro-Grain BumpMap)
 function createAsphaltTextures() {
   const size = 512;
   const colCanvas = document.createElement('canvas');
@@ -121,9 +123,12 @@ export class CityWorld {
     this.scene = scene;
     this.dynamicProps = [];
     this.lampBulbs = [];
+    this.nightWindowMats = [];
     this.pennants = [];
     this.windsockMesh = null;
     this.activeTarget = DELIVERIES[0];
+    this.isNight = false;
+    this.isRaining = false;
 
     this._buildGroundAndRoads(matRoad);
     this._buildCityBlocks(assets.cityKit.scene, matRoad);
@@ -285,6 +290,7 @@ export class CityWorld {
       m.position.set(x, 0.03, z);
       m.rotation.y = rotY;
       upgradeBuildingMaterials(m);
+      applyPbrFacadeToBuilding(m, this.nightWindowMats);
       this.scene.add(m);
 
       const b = new CANNON.Body({
@@ -327,12 +333,19 @@ export class CityWorld {
     ];
     for (const o of outer) placeSolid(...o);
 
+    // Low-Poly 3D Branching Street Trees with Alpha-Cutout Leaf Cards & Radial Canopy Normals
     const treeSpots = [
       [11, 27], [28, 11], [-10, 29], [-29, 10],
       [10, -29], [29, -10], [-11, -28], [-29, -28],
       [50, 0], [-50, 0], [0, 52],
+      [11, 11], [-11, 11], [11, -11], [29, 29], [-29, 29],
     ];
-    treeSpots.forEach(([x, z], i) => placeDecor(['Tree1', 'Tree2', 'Tree3'][i % 3], x, z, i * 1.1));
+    treeSpots.forEach(([x, z], i) => {
+      const tree = createLowPolyStreetTree(i + 1);
+      tree.position.set(x, 0.02, z);
+      tree.rotation.y = i * 1.15;
+      this.scene.add(tree);
+    });
 
     const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.0, 2.0, 0.85) });
     const bulbGeo = new THREE.SphereGeometry(0.26, 8, 6);
@@ -503,10 +516,29 @@ export class CityWorld {
     this.scene.add(this.gpsArrow);
   }
 
+  _syncRoadRoughness() {
+    if (this.isRaining) {
+      this.roadMat.roughness = 0.22;
+      this.roadMat.envMapIntensity = 2.1;
+    } else {
+      this.roadMat.roughness = this.isNight ? 0.44 : 0.72;
+      this.roadMat.envMapIntensity = this.isNight ? 1.55 : 1.25;
+    }
+  }
+
   setNightMode(isNight) {
+    this.isNight = isNight;
     for (const b of this.lampBulbs) b.visible = isNight;
+    for (const m of this.nightWindowMats) {
+      m.emissiveIntensity = isNight ? 1.15 : 0.14;
+    }
     if (this.hqLight) this.hqLight.intensity = isNight ? 24 : 10;
-    this.roadMat.roughness = isNight ? 0.44 : 0.72;
+    this._syncRoadRoughness();
+  }
+
+  setRainMode(isRaining) {
+    this.isRaining = isRaining;
+    this._syncRoadRoughness();
   }
 
   setMissionTarget(phase, deliveryIdx) {
