@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { enableShadows } from '../core/Engine.js';
+import { upgradeVehicleMaterials, createContactShadowMesh } from '../core/Engine.js';
 
 export class TrafficManager {
   constructor(world, scene, cityKitScene, matProp, sound) {
@@ -26,15 +26,19 @@ export class TrafficManager {
       { axis: 'x', dir: -1, fixed: -36.8, start: 35, speed: 7.6, tpl: 1 },
     ];
 
-    const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 2.0, 1.5) });
-    const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 0.2, 0.15) });
+    const headMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.2, 1.6) });
+    const tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.22, 0.15) });
 
     for (const ln of lanes) {
       const group = new THREE.Group();
       const mesh = templates[ln.tpl % templates.length].clone();
       mesh.position.set(0, 0, 0);
-      enableShadows(mesh);
+      upgradeVehicleMaterials(mesh);
       group.add(mesh);
+
+      const shadow = createContactShadowMesh(2.5, 4.9);
+      shadow.position.set(0, 0.032, 0);
+      group.add(shadow);
 
       const hl = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.18, 0.08), headMat);
       hl.position.set(0, 0.72, 1.9);

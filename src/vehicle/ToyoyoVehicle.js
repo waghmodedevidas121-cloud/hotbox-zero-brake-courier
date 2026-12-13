@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { enableShadows } from '../core/Engine.js';
+import { upgradeVehicleMaterials, createContactShadowMesh } from '../core/Engine.js';
 import { getVehicleSpec } from './VehicleCatalog.js';
 
 export class ToyoyoVehicle {
@@ -30,7 +30,12 @@ export class ToyoyoVehicle {
     this.chassisVisual = new THREE.Group();
     scene.add(this.chassisVisual);
 
+    this.contactShadow = createContactShadowMesh(2.5, 5.1);
+    this.contactShadow.position.set(0, 0.032, -36);
+    scene.add(this.contactShadow);
+
     this._setupDriftFX();
+    this._setupSparkPool();
     this._buildVehicleForSpec(this.spec, {
       chassis: assets.chassis,
       wheelL: assets.wheelL,
@@ -87,12 +92,20 @@ export class ToyoyoVehicle {
     this.chassisBody.updateBoundingRadius();
 
     const cModel = vehicleAssets.chassis.scene.clone();
-    enableShadows(cModel);
+    upgradeVehicleMaterials(cModel);
     cModel.position.set(0, -p.cogY, 0);
     this.chassisVisual.add(cModel);
 
+    this.contactShadow.scale.set(
+      Math.max(0.85, Math.abs(p.wheels[0][0]) * 1.45),
+      1,
+      Math.max(0.85, Math.abs(p.frontZ) * 0.52)
+    );
+
     if (!isPickup) {
-      const rackMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.6 });
+      const rackMat = new THREE.MeshPhysicalMaterial({
+        color: '#1e293b', roughness: 0.35, metalness: 0.72, clearcoat: 0.5,
+      });
       const ry = p.cargoOffset.y - 0.14;
       const rz = p.cargoOffset.z;
       const trayBase = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.06, 1.24), rackMat);
@@ -142,7 +155,7 @@ export class ToyoyoVehicle {
       wheelOpts.chassisConnectionPointLocal.set(x, y, z);
       this.vehicle.addWheel(wheelOpts);
       const wMesh = (side === 'L' ? vehicleAssets.wheelL : vehicleAssets.wheelR).scene.clone();
-      enableShadows(wMesh);
+      upgradeVehicleMaterials(wMesh);
       this.scene.add(wMesh);
       this.wheelVisuals.push(wMesh);
     });
@@ -173,7 +186,7 @@ export class ToyoyoVehicle {
   }
 
   _setupLightsAndTurbo(p) {
-    const headLensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.2, 1.8) });
+    const headLensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.3, 1.9) });
     this.headLenses = [];
     for (const sx of [p.headX, -p.headX]) {
       const lens = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.06), headLensMat);
@@ -182,10 +195,10 @@ export class ToyoyoVehicle {
       this.headLenses.push(lens);
     }
 
-    this.headlightBeam = new THREE.SpotLight('#fff4d6', 0, 58, Math.PI / 4.2, 0.45, 1.2);
+    this.headlightBeam = new THREE.SpotLight('#fff4d6', 0, 62, Math.PI / 4.2, 0.45, 1.2);
     this.headlightBeam.position.set(0, 0.42, p.frontZ - 0.1);
     this.headlightTarget = new THREE.Object3D();
-    this.headlightTarget.position.set(0, -0.6, p.frontZ + 17);
+    this.headlightTarget.position.set(0, -0.6, p.frontZ + 18);
     this.chassisVisual.add(this.headlightBeam, this.headlightTarget);
     this.headlightBeam.target = this.headlightTarget;
 
@@ -196,13 +209,13 @@ export class ToyoyoVehicle {
       this.chassisVisual.add(tail);
     }
 
-    const flameGeo = new THREE.ConeGeometry(0.13, 0.85, 8);
+    const flameGeo = new THREE.ConeGeometry(0.14, 0.92, 8);
     flameGeo.rotateX(-Math.PI / 2);
-    this.flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.4, 3.4), transparent: true, opacity: 0.9 });
+    this.flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.6, 3.8), transparent: true, opacity: 0.92 });
     this.flames = [];
     for (const sx of [0.34, -0.34]) {
       const f = new THREE.Mesh(flameGeo, this.flameMat);
-      f.position.set(sx, -0.26, p.rearZ - 0.28);
+      f.position.set(sx, -0.26, p.rearZ - 0.30);
       f.visible = false;
       this.chassisVisual.add(f);
       this.flames.push(f);
@@ -214,9 +227,9 @@ export class ToyoyoVehicle {
     c.width = 64; c.height = 64;
     const ctx = c.getContext('2d');
     const g = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    g.addColorStop(0, 'rgba(230,235,245,0.65)');
-    g.addColorStop(0.5, 'rgba(200,210,220,0.22)');
-    g.addColorStop(1, 'rgba(200,210,220,0.0)');
+    g.addColorStop(0, 'rgba(235,240,250,0.70)');
+    g.addColorStop(0.5, 'rgba(200,210,225,0.24)');
+    g.addColorStop(1, 'rgba(200,210,225,0.0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, 64, 64);
     const tex = new THREE.CanvasTexture(c);
@@ -233,7 +246,7 @@ export class ToyoyoVehicle {
     this.skidPool = [];
     const skidGeo = new THREE.PlaneGeometry(0.34, 0.9);
     skidGeo.rotateX(-Math.PI / 2);
-    const skidMat = new THREE.MeshBasicMaterial({ color: '#111827', transparent: true, opacity: 0.42, depthWrite: false });
+    const skidMat = new THREE.MeshBasicMaterial({ color: '#0f172a', transparent: true, opacity: 0.45, depthWrite: false });
     for (let i = 0; i < 90; i++) {
       const m = new THREE.Mesh(skidGeo, skidMat);
       m.visible = false;
@@ -244,9 +257,32 @@ export class ToyoyoVehicle {
     this.skidCooldown = 0;
   }
 
+  _setupSparkPool() {
+    const sparkGeo = new THREE.BoxGeometry(0.06, 0.06, 0.24);
+    const sparkMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(3.6, 1.9, 0.4) });
+    this.sparkPool = [];
+    for (let i = 0; i < 28; i++) {
+      const m = new THREE.Mesh(sparkGeo, sparkMat);
+      m.visible = false;
+      this.scene.add(m);
+      this.sparkPool.push({ mesh: m, life: 0, vel: new THREE.Vector3() });
+    }
+    this.sparkCursor = 0;
+  }
+
+  emitSparks(pos, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const s = this.sparkPool[this.sparkCursor++ % this.sparkPool.length];
+      s.life = 0.42 + Math.random() * 0.22;
+      s.mesh.visible = true;
+      s.mesh.position.set(pos.x, Math.max(0.25, pos.y), pos.z);
+      s.vel.set((Math.random() - 0.5) * 9, 2.5 + Math.random() * 5, (Math.random() - 0.5) * 9);
+    }
+  }
+
   setNightMode(isNight) {
     this.isNight = isNight;
-    if (this.headlightBeam) this.headlightBeam.intensity = isNight ? 55 : 0;
+    if (this.headlightBeam) this.headlightBeam.intensity = isNight ? 58 : 0;
     if (this.headLenses) {
       for (const lens of this.headLenses) lens.visible = isNight;
     }
@@ -299,7 +335,7 @@ export class ToyoyoVehicle {
     this.vehicle.setBrake(brake, 2);
     this.vehicle.setBrake(brake, 3);
 
-    this.tailMat.color.setRGB(braking ? 3.4 : 1.1, braking ? 0.25 : 0.1, braking ? 0.15 : 0.08);
+    this.tailMat.color.setRGB(braking ? 3.8 : 1.15, braking ? 0.25 : 0.1, braking ? 0.15 : 0.08);
 
     const flicker = 0.8 + Math.random() * 0.55;
     for (const f of this.flames) {
@@ -309,6 +345,7 @@ export class ToyoyoVehicle {
 
     this.isDrifting = !!(keys.space && speed > 5.5) || (Math.abs(this.currentSteer) > 0.22 && speed > 15);
     this._updateDriftFX(dt);
+    this._updateSparks(dt);
 
     sound.updateVehicleAudio(speed, keys.w, this.turboActive, this.isDrifting);
   }
@@ -350,9 +387,28 @@ export class ToyoyoVehicle {
     }
   }
 
+  _updateSparks(dt) {
+    for (const s of this.sparkPool) {
+      if (s.life > 0) {
+        s.life -= dt;
+        if (s.life <= 0) {
+          s.mesh.visible = false;
+        } else {
+          s.vel.y -= 16 * dt;
+          s.mesh.position.addScaledVector(s.vel, dt);
+          s.mesh.rotation.y += dt * 12;
+          s.mesh.scale.setScalar(Math.max(0.2, s.life * 2.0));
+        }
+      }
+    }
+  }
+
   syncVisuals() {
     this.chassisVisual.position.copy(this.chassisBody.interpolatedPosition);
     this.chassisVisual.quaternion.copy(this.chassisBody.interpolatedQuaternion);
+
+    this.contactShadow.position.set(this.chassisVisual.position.x, 0.032, this.chassisVisual.position.z);
+    this.contactShadow.rotation.y = this.chassisVisual.rotation.y;
 
     for (let i = 0; i < this.vehicle.wheelInfos.length; i++) {
       this.vehicle.updateWheelTransform(i);
