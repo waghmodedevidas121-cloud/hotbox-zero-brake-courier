@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>HOTBOX: Zero-Brake Courier</title>
+  <link rel="stylesheet" href="./css/style.css" />
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+      "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+    }
+  }
+  </script>
+  <script src="https://cdn.jsdelivr.net/npm/tone@14.8.49/build/Tone.js"></script>
+</head>
+<body>
+  <div id="hud">
+    <div id="toast"></div>
+
+    <div class="card" id="order-card">
+      <div class="label">ACTIVE DISPATCH • MILESTONE 1</div>
+      <div id="order-title">6× Pepperoni Hotbox Stack</div>
+      <div id="order-dest">→ Police Precinct (NE)</div>
+      <div id="order-progress">Delivery 1 of 3 • Earned: $0</div>
+    </div>
+
+    <div id="radar-wrap">
+      <canvas id="radar" width="136" height="136"></canvas>
+      <div id="fps-badge">60 FPS • 0 Calls</div>
+    </div>
+
+    <div class="card" id="cargo-panel">
+      <div class="thermo-shell"><div id="thermo-fill"></div></div>
+      <div>
+        <div class="label">CARGO THERMOMETER</div>
+        <div id="temp-val">92°C</div>
+        <div class="pill-row">
+          <span class="pill" id="bed-count">6/6 IN BED</span>
+          <span class="pill" id="intact-val">100% INTACT</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="speed-card">
+      <div id="speed-val">0</div>
+      <div id="speed-unit">KM/H • TOYOYO 4×4</div>
+      <div id="controls-bar">
+        <button class="ctrl-btn active" id="btn-cam">Cam: Chase (C)</button>
+        <button class="ctrl-btn" id="btn-tier">Cargo: Pizza (T)</button>
+        <button class="ctrl-btn" id="btn-reset">Reload (R)</button>
+        <button class="ctrl-btn" id="btn-mute">Audio: ON (M)</button>
+      </div>
+    </div>
+
+    <div id="touch-pad">
+      <div class="touch-group">
+        <button class="touch-btn" id="t-left">◀</button>
+        <button class="touch-btn" id="t-right">▶</button>
+      </div>
+      <div class="touch-group">
+        <button class="touch-btn" id="t-brake">■</button>
+        <button class="touch-btn" id="t-gas">▲</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="overlay">
+    <div class="modal">
+      <div class="badge">MILESTONE 1 • MODULAR WEB ENGINE</div>
+      <h1>HOTBOX: ZERO-BRAKE COURIER</h1>
+      <p>Drive the <strong>Toyoyo Highlight 4×4</strong> with live rigid-body cargo in an open pickup bed. Keep every box hot and intact across the city district.</p>
+      <div class="keys-grid">
+        <div><kbd>W A S D</kbd> / Arrows — Drive &amp; Steer</div>
+        <div><kbd>SPACE</kbd> — Handbrake</div>
+        <div><kbd>C</kbd> — Camera (Chase / Cargo / Hood)</div>
+        <div><kbd>T</kbd> — Switch Cargo Tier (Pizza / Catering)</div>
+        <div><kbd>R</kbd> — Reload Cargo &amp; Reset</div>
+        <div><kbd>M</kbd> — Mute / Unmute Audio</div>
+      </div>
+      <button class="primary-btn" id="start-btn" disabled>LOADING 3D ASSETS (0%)...</button>
+      <div id="loading-msg">Streaming normalized GLB models...</div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
