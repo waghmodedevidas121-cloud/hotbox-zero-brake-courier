@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>HOTBOX: Zero-Brake Courier</title>
+  <title>HOTBOX: Zero-Brake Courier — Phase 1</title>
   <link rel="stylesheet" href="./css/style.css" />
   <script type="importmap">
   {
@@ -19,16 +19,20 @@
 <body>
   <div id="hud">
     <div id="toast"></div>
+    <div id="popup-layer"></div>
 
     <div class="card" id="order-card">
-      <div class="label">ACTIVE DISPATCH • MILESTONE 1</div>
+      <div class="card-top-row">
+        <div class="label">ACTIVE DISPATCH • PHASE 1</div>
+        <span class="combo-badge" id="combo-badge">×1 COMBO</span>
+      </div>
       <div id="order-title">6× Pepperoni Hotbox Stack</div>
       <div id="order-dest">→ Police Precinct (NE)</div>
-      <div id="order-progress">Delivery 1 of 3 • Earned: $0</div>
+      <div id="order-progress">Delivery 1 of 4 • Earned: $0</div>
     </div>
 
     <div id="radar-wrap">
-      <canvas id="radar" width="136" height="136"></canvas>
+      <canvas id="radar" width="144" height="144"></canvas>
       <div id="fps-badge">60 FPS • 0 Calls</div>
     </div>
 
@@ -45,10 +49,19 @@
     </div>
 
     <div class="card" id="speed-card">
-      <div id="speed-val">0</div>
-      <div id="speed-unit">KM/H • TOYOYO 4×4</div>
+      <div class="speed-header">
+        <div class="nitro-wrap">
+          <div class="label">TURBO (SHIFT)</div>
+          <div class="nitro-bar"><div id="nitro-fill"></div></div>
+        </div>
+        <div>
+          <div id="speed-val">0</div>
+          <div id="speed-unit">KM/H • TOYOYO 4×4</div>
+        </div>
+      </div>
       <div id="controls-bar">
-        <button class="ctrl-btn active" id="btn-cam">Cam: Chase (C)</button>
+        <button class="ctrl-btn active" id="btn-time">Time: Sunset (N)</button>
+        <button class="ctrl-btn" id="btn-cam">Cam: Chase (C)</button>
         <button class="ctrl-btn" id="btn-tier">Cargo: Pizza (T)</button>
         <button class="ctrl-btn" id="btn-reset">Reload (R)</button>
         <button class="ctrl-btn" id="btn-mute">Audio: ON (M)</button>
@@ -61,6 +74,7 @@
         <button class="touch-btn" id="t-right">▶</button>
       </div>
       <div class="touch-group">
+        <button class="touch-btn" id="t-turbo">⚡</button>
         <button class="touch-btn" id="t-brake">■</button>
         <button class="touch-btn" id="t-gas">▲</button>
       </div>
@@ -69,16 +83,16 @@
 
   <div id="overlay">
     <div class="modal">
-      <div class="badge">MILESTONE 1 • MODULAR WEB ENGINE</div>
+      <div class="badge">PHASE 1 • ADVANCED WEB ENGINE</div>
       <h1>HOTBOX: ZERO-BRAKE COURIER</h1>
-      <p>Drive the <strong>Toyoyo Highlight 4×4</strong> with live rigid-body cargo in an open pickup bed. Keep every box hot and intact across the city district.</p>
+      <p>Poly Haven HDRI lighting, Sunset &amp; Night Shift headlights, solid city colliders, live AI traffic, drift smoke, speed bumps, and <strong>Shift Turbo Boost</strong>.</p>
       <div class="keys-grid">
         <div><kbd>W A S D</kbd> / Arrows — Drive &amp; Steer</div>
-        <div><kbd>SPACE</kbd> — Handbrake</div>
+        <div><kbd>SHIFT</kbd> — Turbo Boost</div>
+        <div><kbd>SPACE</kbd> — Handbrake Drift</div>
+        <div><kbd>N</kbd> — Time (Sunset / Night / Day)</div>
         <div><kbd>C</kbd> — Camera (Chase / Cargo / Hood)</div>
-        <div><kbd>T</kbd> — Switch Cargo Tier (Pizza / Catering)</div>
-        <div><kbd>R</kbd> — Reload Cargo &amp; Reset</div>
-        <div><kbd>M</kbd> — Mute / Unmute Audio</div>
+        <div><kbd>T</kbd> — Cargo Tier (Pizza / Catering)</div>
       </div>
       <button class="primary-btn" id="start-btn" disabled>LOADING 3D ASSETS (0%)...</button>
       <div id="loading-msg">Streaming normalized GLB models...</div>

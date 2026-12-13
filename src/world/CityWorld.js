@@ -3,9 +3,10 @@ import * as CANNON from 'cannon-es';
 import { enableShadows } from '../core/Engine.js';
 
 export const DELIVERIES = [
-  { name: 'Police Precinct (NE)', x: 40, z: 40, cargoLabel: '6× Pepperoni Hotbox Stack' },
-  { name: 'Midtown Tower (NW)',   x: -40, z: 40, cargoLabel: '6× Truffle Margherita Stack' },
-  { name: 'Harbor Depot (SW)',    x: -40, z: -40, cargoLabel: '6× Spicy Jalapeño Stack' },
+  { name: 'Police Precinct (NE)', x: 40,  z: 34,  cargoLabel: '6× Pepperoni Hotbox Stack' },
+  { name: 'Grand Theater (NW)',   x: -40, z: 34,  cargoLabel: '6× Truffle Margherita Stack' },
+  { name: 'Midtown Office (SE)',  x: 40,  z: -34, cargoLabel: '6× Spicy Jalapeño Stack' },
+  { name: 'Old Chapel (SW)',      x: -40, z: -34, cargoLabel: '6× Quattro Formaggi Stack' },
 ];
 
 export class CityWorld {
@@ -13,34 +14,203 @@ export class CityWorld {
     this.world = world;
     this.scene = scene;
     this.dynamicProps = [];
+    this.lampBulbs = [];
     this.windsockMesh = null;
 
-    this._buildGround(matRoad);
-    this._buildCity(assets);
+    this._buildGroundAndRoads(matRoad);
+    this._buildCityBlocks(assets.cityKit.scene, matRoad);
+    this._buildSpeedBumpsAndRamps(matRoad);
     this._buildExtras(assets, matProp, sound);
     this._buildBeacon();
   }
 
-  _buildGround(matRoad) {
+  _buildGroundAndRoads(matRoad) {
     const groundBody = new CANNON.Body({ mass: 0, material: matRoad });
     groundBody.addShape(new CANNON.Plane());
     groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     this.world.addBody(groundBody);
 
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(320, 320),
-      new THREE.MeshStandardMaterial({ color: '#6b8c6b', roughness: 0.95 })
+      new THREE.PlaneGeometry(260, 260),
+      new THREE.MeshStandardMaterial({ color: '#5c7f5a', roughness: 0.94 })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.position.y = -0.02;
     grass.receiveShadow = true;
     this.scene.add(grass);
+
+    const roadMat = new THREE.MeshStandardMaterial({ color: '#2b3240', roughness: 0.78, metalness: 0.08 });
+    const curbMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.88 });
+    const dashMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
+    const whiteMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0' });
+
+    const coords = [-40, 0, 40];
+    for (const c of coords) {
+      const ns = new THREE.Mesh(new THREE.PlaneGeometry(12, 160), roadMat);
+      ns.rotation.x = -Math.PI / 2;
+      ns.position.set(c, 0.01, 0);
+      ns.receiveShadow = true;
+      this.scene.add(ns);
+
+      const ew = new THREE.Mesh(new THREE.PlaneGeometry(160, 12), roadMat);
+      ew.rotation.x = -Math.PI / 2;
+      ew.position.set(0, 0.012, c);
+      ew.receiveShadow = true;
+      this.scene.add(ew);
+
+      for (const side of [-6.6, 6.6]) {
+        const cNS = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 160), curbMat);
+        cNS.position.set(c + side, 0.02, 0);
+        cNS.receiveShadow = true;
+        this.scene.add(cNS);
+      }
+
+      for (let d = -68; d <= 68; d += 6) {
+        if (Math.abs(d) < 7 || Math.abs(Math.abs(d) - 40) < 7) continue;
+        const dNS = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 2.8), dashMat);
+        dNS.rotation.x = -Math.PI / 2;
+        dNS.position.set(c, 0.022, d);
+        this.scene.add(dNS);
+
+        const dEW = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.28), dashMat);
+        dEW.rotation.x = -Math.PI / 2;
+        dEW.position.set(d, 0.022, c);
+        this.scene.add(dEW);
+      }
+    }
+
+    for (const ix of coords) {
+      for (const iz of coords) {
+        for (let s = -4.2; s <= 4.2; s += 1.4) {
+          const cw1 = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 2.2), whiteMat);
+          cw1.rotation.x = -Math.PI / 2;
+          cw1.position.set(ix + s, 0.025, iz - 7.4);
+          this.scene.add(cw1);
+        }
+      }
+    }
   }
 
-  _buildCity(assets) {
-    const city = assets.cityKit.scene.clone();
-    enableShadows(city);
-    this.scene.add(city);
+  _buildCityBlocks(kit, matRoad) {
+    const placeSolid = (name, x, z, rotY = 0, halfW = 3.2, halfH = 3.5, halfD = 3.2) => {
+      const tpl = kit.getObjectByName(name);
+      if (!tpl) return;
+      const m = tpl.clone();
+      m.position.set(x, 0, z);
+      m.rotation.y = rotY;
+      enableShadows(m);
+      this.scene.add(m);
+
+      const b = new CANNON.Body({
+        mass: 0,
+        material: matRoad,
+        shape: new CANNON.Box(new CANNON.Vec3(halfW, halfH, halfD)),
+      });
+      b.position.set(x, halfH, z);
+      b.quaternion.setFromEuler(0, rotY, 0);
+      this.world.addBody(b);
+    };
+
+    const placeDecor = (name, x, z, rotY = 0) => {
+      const tpl = kit.getObjectByName(name);
+      if (!tpl) return;
+      const m = tpl.clone();
+      m.position.set(x, 0, z);
+      m.rotation.y = rotY;
+      enableShadows(m);
+      this.scene.add(m);
+    };
+
+    placeSolid('Police', 21, 21, Math.PI, 5.1, 3.4, 3.5);
+    placeSolid('GarageOlive', 13, 12, 0, 2.0, 1.5, 1.8);
+    placeSolid('Theater', -20, 20, 0, 10.0, 4.2, 7.4);
+    placeSolid('Office', 20, -20, Math.PI / 2, 8.0, 3.1, 6.0);
+    placeSolid('Church', -22, -22, 0, 3.0, 4.8, 4.2);
+    placeSolid('HouseSmall', -13, -13, Math.PI / 2, 3.2, 2.2, 2.2);
+    placeSolid('GarageBeige', -27, -12, 0, 2.0, 1.5, 1.8);
+
+    const outer = [
+      ['Office', 58, 18, 0, 8.0, 3.1, 6.0],
+      ['HouseSmall', 56, -18, Math.PI, 3.2, 2.2, 2.2],
+      ['Theater', -58, -18, Math.PI / 2, 10.0, 4.2, 7.4],
+      ['Police', -56, 20, 0, 5.1, 3.4, 3.5],
+      ['Church', 18, 56, Math.PI, 3.0, 4.8, 4.2],
+      ['HouseSmall', -18, 56, 0, 3.2, 2.2, 2.2],
+      ['HouseSmall', 18, -56, 0, 3.2, 2.2, 2.2],
+      ['GarageOlive', -18, -56, Math.PI, 2.0, 1.5, 1.8],
+    ];
+    for (const o of outer) placeSolid(...o);
+
+    const treeSpots = [
+      [11, 27], [28, 11], [-10, 29], [-29, 10],
+      [10, -29], [29, -10], [-11, -28], [-29, -28],
+      [50, 0], [-50, 0], [0, 52],
+    ];
+    treeSpots.forEach(([x, z], i) => placeDecor(['Tree1', 'Tree2', 'Tree3'][i % 3], x, z, i * 1.1));
+
+    const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.0, 1.0) });
+    const bulbGeo = new THREE.SphereGeometry(0.26, 8, 6);
+    for (const z of [-28, -12, 12, 28]) {
+      for (const x of [-7.2, 7.2]) {
+        placeDecor('LightStreet', x, z, x < 0 ? 0 : Math.PI);
+        const bulb = new THREE.Mesh(bulbGeo, bulbMat);
+        bulb.position.set(x + (x < 0 ? 0.35 : -0.35), 2.55, z);
+        bulb.visible = false;
+        this.scene.add(bulb);
+        this.lampBulbs.push(bulb);
+      }
+    }
+  }
+
+  _buildSpeedBumpsAndRamps(matRoad) {
+    const bumpMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.65 });
+    const bumps = [
+      { x: 0, z: -15, rotY: 0 },
+      { x: 0, z: 15,  rotY: 0 },
+      { x: 20, z: 0,  rotY: Math.PI / 2 },
+      { x: -20, z: 0, rotY: Math.PI / 2 },
+    ];
+    for (const bp of bumps) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(10.8, 0.16, 0.85), bumpMat);
+      mesh.position.set(bp.x, 0.08, bp.z);
+      mesh.rotation.y = bp.rotY;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+
+      const body = new CANNON.Body({
+        mass: 0,
+        material: matRoad,
+        shape: new CANNON.Box(new CANNON.Vec3(5.4, 0.08, 0.42)),
+      });
+      body.position.set(bp.x, 0.08, bp.z);
+      body.quaternion.setFromEuler(0, bp.rotY, 0);
+      this.world.addBody(body);
+    }
+
+    const rampMat = new THREE.MeshStandardMaterial({ color: '#f97316', roughness: 0.5 });
+    const ramps = [
+      { x: 0, z: 26, rotY: 0 },
+      { x: 40, z: 0, rotY: 0 },
+    ];
+    for (const r of ramps) {
+      const rampGeo = new THREE.BoxGeometry(4.4, 0.24, 5.2);
+      const mesh = new THREE.Mesh(rampGeo, rampMat);
+      mesh.position.set(r.x, 0.48, r.z);
+      mesh.rotation.set(-0.22, r.rotY, 0);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+
+      const body = new CANNON.Body({
+        mass: 0,
+        material: matRoad,
+        shape: new CANNON.Box(new CANNON.Vec3(2.2, 0.12, 2.6)),
+      });
+      body.position.set(r.x, 0.48, r.z);
+      body.quaternion.setFromEuler(-0.22, r.rotY, 0);
+      this.world.addBody(body);
+    }
   }
 
   _buildExtras(assets, matProp, sound) {
@@ -55,7 +225,7 @@ export class CityWorld {
     enableShadows(this.windsockMesh);
     this.scene.add(this.windsockMesh);
 
-    const coneCoords = [[1.5, -18], [3.0, -18], [-2.5, -6], [-1.0, -6], [36, 30], [-36, 30]];
+    const coneCoords = [[1.5, -22], [3.0, -22], [-2.5, -8], [-1.0, -8], [36, 26], [-36, 26]];
     for (const [x, z] of coneCoords) {
       const m = assets.cone.scene.clone();
       enableShadows(m);
@@ -70,7 +240,7 @@ export class CityWorld {
       this.dynamicProps.push({ mesh: m, body: b });
     }
 
-    const drumCoords = [[-4.8, -22], [-4.8, -20.9], [4.8, 12], [4.8, 13.1], [-4.8, 28]];
+    const drumCoords = [[-4.8, -24], [-4.8, -22.9], [4.8, 12], [4.8, 13.1], [-4.8, 28]];
     for (const [x, z] of drumCoords) {
       const m = assets.oildrum.scene.clone();
       enableShadows(m);
@@ -89,19 +259,23 @@ export class CityWorld {
   _buildBeacon() {
     this.beaconGroup = new THREE.Group();
     const ring = new THREE.Mesh(
-      new THREE.RingGeometry(2.6, 3.3, 32),
-      new THREE.MeshBasicMaterial({ color: '#f59e0b', side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+      new THREE.RingGeometry(2.8, 3.6, 32),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.5, 0.2), side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.08;
     const beam = new THREE.Mesh(
-      new THREE.CylinderGeometry(1.1, 2.2, 26, 20, 1, true),
-      new THREE.MeshBasicMaterial({ color: '#fbbf24', transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.CylinderGeometry(1.1, 2.4, 28, 20, 1, true),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 1.4, 0.3), transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })
     );
-    beam.position.y = 13;
+    beam.position.y = 14;
     this.beaconGroup.add(ring, beam);
     this.scene.add(this.beaconGroup);
     this.setDelivery(0);
+  }
+
+  setNightMode(isNight) {
+    for (const b of this.lampBulbs) b.visible = isNight;
   }
 
   setDelivery(idx) {
@@ -117,6 +291,6 @@ export class CityWorld {
     if (this.windsockMesh) {
       this.windsockMesh.rotation.y = Math.sin(performance.now() * 0.0018) * 0.22;
     }
-    this.beaconGroup.rotation.y += 0.015;
+    this.beaconGroup.rotation.y += 0.018;
   }
 }
