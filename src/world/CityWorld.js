@@ -9,6 +9,45 @@ export const DELIVERIES = [
   { name: 'Old Chapel (SW)',      x: -40, z: -34, cargoLabel: '6× Quattro Formaggi Stack' },
 ];
 
+function createAsphaltTextures() {
+  const size = 256;
+  const colCanvas = document.createElement('canvas');
+  colCanvas.width = size; colCanvas.height = size;
+  const cctx = colCanvas.getContext('2d');
+  cctx.fillStyle = '#2d3440';
+  cctx.fillRect(0, 0, size, size);
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size; roughCanvas.height = size;
+  const rctx = roughCanvas.getContext('2d');
+  rctx.fillStyle = '#b8b8b8';
+  rctx.fillRect(0, 0, size, size);
+
+  for (let i = 0; i < 4200; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 34 + Math.floor(Math.random() * 28);
+    cctx.fillStyle = `rgb(${v},${v + 3},${v + 8})`;
+    cctx.fillRect(x, y, 2, 2);
+
+    const rv = 140 + Math.floor(Math.random() * 85);
+    rctx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rctx.fillRect(x, y, 2, 2);
+  }
+
+  const map = new THREE.CanvasTexture(colCanvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(4, 32);
+
+  const roughMap = new THREE.CanvasTexture(roughCanvas);
+  roughMap.colorSpace = THREE.NoColorSpace;
+  roughMap.wrapS = roughMap.wrapT = THREE.RepeatWrapping;
+  roughMap.repeat.set(4, 32);
+
+  return { map, roughMap };
+}
+
 export class CityWorld {
   constructor(world, scene, assets, matRoad, matProp, sound) {
     this.world = world;
@@ -31,30 +70,38 @@ export class CityWorld {
     this.world.addBody(groundBody);
 
     const grass = new THREE.Mesh(
-      new THREE.PlaneGeometry(260, 260),
-      new THREE.MeshStandardMaterial({ color: '#5c7f5a', roughness: 0.94 })
+      new THREE.PlaneGeometry(280, 280),
+      new THREE.MeshStandardMaterial({ color: '#567855', roughness: 0.94, metalness: 0.0 })
     );
     grass.rotation.x = -Math.PI / 2;
     grass.position.y = -0.02;
     grass.receiveShadow = true;
     this.scene.add(grass);
 
-    const roadMat = new THREE.MeshStandardMaterial({ color: '#2b3240', roughness: 0.78, metalness: 0.08 });
-    const curbMat = new THREE.MeshStandardMaterial({ color: '#9ca3af', roughness: 0.88 });
-    const dashMat = new THREE.MeshBasicMaterial({ color: '#facc15' });
-    const whiteMat = new THREE.MeshBasicMaterial({ color: '#e2e8f0' });
+    const { map: asphaltMap, roughMap: asphaltRough } = createAsphaltTextures();
+    this.roadMat = new THREE.MeshStandardMaterial({
+      map: asphaltMap,
+      roughnessMap: asphaltRough,
+      roughness: 0.82,
+      metalness: 0.06,
+    });
+    const curbMat = new THREE.MeshStandardMaterial({ color: '#8d96a5', roughness: 0.88 });
 
     const coords = [-40, 0, 40];
+    const dashTransforms = [];
+    const cwTransforms = [];
+    const dummy = new THREE.Object3D();
+
     for (const c of coords) {
-      const ns = new THREE.Mesh(new THREE.PlaneGeometry(12, 160), roadMat);
+      const ns = new THREE.Mesh(new THREE.PlaneGeometry(12, 160), this.roadMat);
       ns.rotation.x = -Math.PI / 2;
       ns.position.set(c, 0.01, 0);
       ns.receiveShadow = true;
       this.scene.add(ns);
 
-      const ew = new THREE.Mesh(new THREE.PlaneGeometry(160, 12), roadMat);
+      const ew = new THREE.Mesh(new THREE.PlaneGeometry(160, 12), this.roadMat);
       ew.rotation.x = -Math.PI / 2;
-      ew.position.set(0, 0.012, c);
+      ew.position.set(0, 0.014, c);
       ew.receiveShadow = true;
       this.scene.add(ew);
 
@@ -67,28 +114,50 @@ export class CityWorld {
 
       for (let d = -68; d <= 68; d += 6) {
         if (Math.abs(d) < 7 || Math.abs(Math.abs(d) - 40) < 7) continue;
-        const dNS = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 2.8), dashMat);
-        dNS.rotation.x = -Math.PI / 2;
-        dNS.position.set(c, 0.022, d);
-        this.scene.add(dNS);
-
-        const dEW = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 0.28), dashMat);
-        dEW.rotation.x = -Math.PI / 2;
-        dEW.position.set(d, 0.022, c);
-        this.scene.add(dEW);
+        dashTransforms.push([c, 0.024, d, 0]);
+        dashTransforms.push([d, 0.024, c, Math.PI / 2]);
       }
     }
 
     for (const ix of coords) {
       for (const iz of coords) {
         for (let s = -4.2; s <= 4.2; s += 1.4) {
-          const cw1 = new THREE.Mesh(new THREE.PlaneGeometry(0.65, 2.2), whiteMat);
-          cw1.rotation.x = -Math.PI / 2;
-          cw1.position.set(ix + s, 0.025, iz - 7.4);
-          this.scene.add(cw1);
+          cwTransforms.push([ix + s, 0.026, iz - 7.4]);
         }
       }
     }
+
+    const dashGeo = new THREE.PlaneGeometry(0.28, 2.8);
+    dashGeo.rotateX(-Math.PI / 2);
+    const dashInst = new THREE.InstancedMesh(
+      dashGeo,
+      new THREE.MeshBasicMaterial({ color: '#facc15' }),
+      dashTransforms.length
+    );
+    dashTransforms.forEach(([x, y, z, ry], i) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, ry, 0);
+      dummy.updateMatrix();
+      dashInst.setMatrixAt(i, dummy.matrix);
+    });
+    dashInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(dashInst);
+
+    const cwGeo = new THREE.PlaneGeometry(0.65, 2.2);
+    cwGeo.rotateX(-Math.PI / 2);
+    const cwInst = new THREE.InstancedMesh(
+      cwGeo,
+      new THREE.MeshBasicMaterial({ color: '#dce4ef' }),
+      cwTransforms.length
+    );
+    cwTransforms.forEach(([x, y, z], i) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, 0, 0);
+      dummy.updateMatrix();
+      cwInst.setMatrixAt(i, dummy.matrix);
+    });
+    cwInst.instanceMatrix.needsUpdate = true;
+    this.scene.add(cwInst);
   }
 
   _buildCityBlocks(kit, matRoad) {
@@ -148,7 +217,7 @@ export class CityWorld {
     ];
     treeSpots.forEach(([x, z], i) => placeDecor(['Tree1', 'Tree2', 'Tree3'][i % 3], x, z, i * 1.1));
 
-    const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 2.0, 1.0) });
+    const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.8, 1.9, 0.85) });
     const bulbGeo = new THREE.SphereGeometry(0.26, 8, 6);
     for (const z of [-28, -12, 12, 28]) {
       for (const x of [-7.2, 7.2]) {
@@ -230,7 +299,11 @@ export class CityWorld {
       const m = assets.cone.scene.clone();
       enableShadows(m);
       this.scene.add(m);
-      const b = new CANNON.Body({ mass: 1.5, material: matProp, shape: new CANNON.Box(new CANNON.Vec3(0.20, 0.24, 0.20)) });
+      const b = new CANNON.Body({
+        mass: 1.5, material: matProp,
+        shape: new CANNON.Box(new CANNON.Vec3(0.20, 0.24, 0.20)),
+        sleepSpeedLimit: 0.08, sleepTimeLimit: 1.0,
+      });
       b.position.set(x, 0.25, z);
       b.addEventListener('collide', (e) => {
         const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
@@ -245,7 +318,11 @@ export class CityWorld {
       const m = assets.oildrum.scene.clone();
       enableShadows(m);
       this.scene.add(m);
-      const b = new CANNON.Body({ mass: 9, material: matProp, shape: new CANNON.Cylinder(0.31, 0.31, 0.93, 10) });
+      const b = new CANNON.Body({
+        mass: 9, material: matProp,
+        shape: new CANNON.Cylinder(0.31, 0.31, 0.93, 10),
+        sleepSpeedLimit: 0.08, sleepTimeLimit: 1.0,
+      });
       b.position.set(x, 0.48, z);
       b.addEventListener('collide', (e) => {
         const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
@@ -260,13 +337,13 @@ export class CityWorld {
     this.beaconGroup = new THREE.Group();
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(2.8, 3.6, 32),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.5, 0.2), side: THREE.DoubleSide, transparent: true, opacity: 0.9 })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.6, 0.2), side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
     );
     ring.rotation.x = -Math.PI / 2;
     ring.position.y = 0.08;
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(1.1, 2.4, 28, 20, 1, true),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.0, 1.4, 0.3), transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 1.5, 0.3), transparent: true, opacity: 0.18, side: THREE.DoubleSide, depthWrite: false })
     );
     beam.position.y = 14;
     this.beaconGroup.add(ring, beam);
@@ -276,6 +353,7 @@ export class CityWorld {
 
   setNightMode(isNight) {
     for (const b of this.lampBulbs) b.visible = isNight;
+    this.roadMat.roughness = isNight ? 0.56 : 0.82;
   }
 
   setDelivery(idx) {

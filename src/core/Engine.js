@@ -10,81 +10,99 @@ export function enableShadows(root) {
     if (obj.isMesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
-      if (obj.material) {
-        obj.material.envMapIntensity = 0.72;
-      }
     }
   });
 }
 
+// Radiometric ASC Contrast Ratios + Kelvin Color-Temperature Separation
 const TIME_PRESETS = [
   {
     name: 'Sunset',
     hdr: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/venice_sunset_1k.hdr',
-    bg: '#f2b885',
-    fog: '#e5a97b',
-    hemiSky: '#ffd9b3',
-    hemiGround: '#4a433d',
-    hemiInt: 0.78,
-    sunColor: '#ffb870',
-    sunInt: 2.8,
-    sunOffset: [58, 28, 36],
-    exposure: 1.05,
-    bloom: 0.34,
+    skyTop: '#2b3a67',
+    skyHorizon: '#f4a261',
+    skyBottom: '#6d4c41',
+    fog: '#df9e73',
+    fogDensity: 0.0042,
+    hemiSky: '#ffcba4',
+    hemiGround: '#3d3430',
+    hemiInt: 0.62,
+    sunColor: '#ffad60',
+    sunInt: 3.1,
+    sunOffset: [58, 26, 36],
+    envInt: 0.68,
+    exposure: 1.08,
+    bloom: 0.38,
     isNight: false,
   },
   {
     name: 'Night',
     hdr: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/moonless_golf_1k.hdr',
-    bg: '#0c1428',
-    fog: '#0f1932',
-    hemiSky: '#3b5998',
-    hemiGround: '#111827',
-    hemiInt: 0.55,
+    skyTop: '#050914',
+    skyHorizon: '#14213d',
+    skyBottom: '#070b14',
+    fog: '#0d1629',
+    fogDensity: 0.0058,
+    hemiSky: '#43619c',
+    hemiGround: '#0c101c',
+    hemiInt: 0.34,
     sunColor: '#8ab4f8',
-    sunInt: 0.85,
+    sunInt: 0.92,
     sunOffset: [-34, 48, -28],
-    exposure: 1.12,
-    bloom: 0.52,
+    envInt: 0.32,
+    exposure: 1.15,
+    bloom: 0.56,
     isNight: true,
   },
   {
     name: 'Day',
     hdr: 'https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/kloofendal_48d_partly_cloudy_puresky_1k.hdr',
-    bg: '#b9daf6',
-    fog: '#c6e1f7',
+    skyTop: '#3b82c4',
+    skyHorizon: '#cfe6fa',
+    skyBottom: '#7c9678',
+    fog: '#c4def4',
+    fogDensity: 0.0032,
     hemiSky: '#d9eeff',
-    hemiGround: '#5d7358',
-    hemiInt: 0.90,
-    sunColor: '#fff5e0',
-    sunInt: 2.5,
-    sunOffset: [36, 62, 28],
+    hemiGround: '#546b50',
+    hemiInt: 0.78,
+    sunColor: '#fff4dc',
+    sunInt: 2.75,
+    sunOffset: [38, 62, 28],
+    envInt: 0.82,
     exposure: 1.02,
-    bloom: 0.22,
+    bloom: 0.24,
     isNight: false,
   },
 ];
 
 export class GameEngine {
   constructor() {
+    THREE.ColorManagement.enabled = true;
+
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.renderer.toneMapping = THREE.AgX;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.08;
     document.body.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.15, 340);
+    this.camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.35, 340);
+    this.camera.filmGauge = 36;
     this.camera.position.set(0, 5.5, -45);
 
-    this.composer = new EffectComposer(this.renderer);
+    const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    });
+    this.composer = new EffectComposer(this.renderer, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      0.34, 0.45, 0.86
+      0.38, 0.42, 1.08
     );
     this.composer.addPass(this.bloomPass);
     this.composer.addPass(new OutputPass());
@@ -96,40 +114,86 @@ export class GameEngine {
     this.camMode = 0;
     this.timeIdx = 0;
     this.shakeAmp = 0;
+    this.camLag = 0;
+    this.camBank = 0;
+    this.camLeadX = 0;
+    this.shadowFrustumHalf = 52;
+    this.shadowMapSize = 2048;
+
     this._camTarget = new THREE.Vector3();
     this._camGoal = new THREE.Vector3();
+    this._projVec = new THREE.Vector3();
     this._q = new THREE.Quaternion();
+    this._upVec = new THREE.Vector3(0, 1, 0);
 
+    this._setupSkyDome();
     this._setupBaseLights();
     this.applyTimeOfDay(0);
     window.addEventListener('resize', () => this.onResize());
   }
 
+  _setupSkyDome() {
+    this.skyUniforms = {
+      uTop:     { value: new THREE.Color('#2b3a67') },
+      uHorizon: { value: new THREE.Color('#f4a261') },
+      uBottom:  { value: new THREE.Color('#6d4c41') },
+    };
+    const skyMat = new THREE.ShaderMaterial({
+      uniforms: this.skyUniforms,
+      side: THREE.BackSide,
+      depthWrite: false,
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() {
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vWorldPos = wp.xyz;
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uTop;
+        uniform vec3 uHorizon;
+        uniform vec3 uBottom;
+        varying vec3 vWorldPos;
+        void main() {
+          float h = normalize(vWorldPos).y;
+          vec3 col = h >= 0.0
+            ? mix(uHorizon, uTop, pow(clamp(h, 0.0, 1.0), 0.58))
+            : mix(uHorizon, uBottom, clamp(-h * 3.0, 0.0, 1.0));
+          gl_FragColor = vec4(col, 1.0);
+        }
+      `,
+    });
+    this.skyDome = new THREE.Mesh(new THREE.SphereGeometry(290, 24, 16), skyMat);
+    this.scene.add(this.skyDome);
+  }
+
   _setupBaseLights() {
-    this.hemi = new THREE.HemisphereLight('#ffd9b3', '#4a433d', 0.8);
+    this.hemi = new THREE.HemisphereLight('#ffcba4', '#3d3430', 0.62);
     this.scene.add(this.hemi);
 
-    this.sun = new THREE.DirectionalLight('#ffb870', 2.6);
+    this.sun = new THREE.DirectionalLight('#ffad60', 3.1);
     this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(this.shadowMapSize, this.shadowMapSize);
     this.sun.shadow.camera.near = 5;
-    this.sun.shadow.camera.far = 190;
-    const d = 54;
+    this.sun.shadow.camera.far = 195;
+    const d = this.shadowFrustumHalf;
     this.sun.shadow.camera.left = -d;
     this.sun.shadow.camera.right = d;
     this.sun.shadow.camera.top = d;
     this.sun.shadow.camera.bottom = -d;
-    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.bias = -0.0004;
     this.scene.add(this.sun);
     this.scene.add(this.sun.target);
   }
 
-  _applyProceduralEnv(bgHex) {
+  _applyProceduralEnv(topHex, horizonHex) {
     const envScene = new THREE.Scene();
-    envScene.background = new THREE.Color(bgHex);
+    envScene.background = new THREE.Color(horizonHex);
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(20, 14, 10),
-      new THREE.MeshBasicMaterial({ color: bgHex, side: THREE.BackSide })
+      new THREE.MeshBasicMaterial({ color: topHex, side: THREE.BackSide })
     );
     envScene.add(dome);
     const rt = this.pmrem.fromScene(envScene, 0.04);
@@ -141,23 +205,24 @@ export class GameEngine {
     const p = TIME_PRESETS[this.timeIdx];
     this.currentPreset = p;
 
-    this.scene.background = new THREE.Color(p.bg);
-    this.scene.fog = new THREE.Fog(p.fog, 68, 210);
+    this.skyUniforms.uTop.value.set(p.skyTop);
+    this.skyUniforms.uHorizon.value.set(p.skyHorizon);
+    this.skyUniforms.uBottom.value.set(p.skyBottom);
+
+    this.scene.fog = new THREE.FogExp2(p.fog, p.fogDensity);
     this.hemi.color.set(p.hemiSky);
     this.hemi.groundColor.set(p.hemiGround);
     this.hemi.intensity = p.hemiInt;
     this.sun.color.set(p.sunColor);
     this.sun.intensity = p.sunInt;
+    this.scene.environmentIntensity = p.envInt;
     this.renderer.toneMappingExposure = p.exposure;
     this.bloomPass.strength = p.bloom;
 
     if (this.hdrCache.has(p.hdr)) {
-      const tex = this.hdrCache.get(p.hdr);
-      this.scene.environment = tex;
-      this.scene.background = tex;
-      this.scene.backgroundBlurriness = 0.08;
+      this.scene.environment = this.hdrCache.get(p.hdr);
     } else {
-      this._applyProceduralEnv(p.bg);
+      this._applyProceduralEnv(p.skyTop, p.skyHorizon);
       const targetIdx = this.timeIdx;
       this.rgbeLoader.load(
         p.hdr,
@@ -168,8 +233,6 @@ export class GameEngine {
           this.hdrCache.set(p.hdr, envRT.texture);
           if (this.timeIdx === targetIdx) {
             this.scene.environment = envRT.texture;
-            this.scene.background = envRT.texture;
-            this.scene.backgroundBlurriness = 0.08;
           }
         },
         undefined,
@@ -192,49 +255,70 @@ export class GameEngine {
     this.shakeAmp = Math.min(0.45, Math.max(this.shakeAmp, amount));
   }
 
-  updateCamera(chassisVisual, dt, turboActive, speedKmh) {
+  updateCamera(chassisVisual, dt, turboActive, speedKmh, steerInput = 0, isDrifting = false) {
     this._q.copy(chassisVisual.quaternion);
+
+    const targetLag = turboActive ? 1.35 : Math.min(0.7, speedKmh * 0.008);
+    this.camLag = THREE.MathUtils.damp(this.camLag, targetLag, 5.5, dt);
+
+    const targetLead = steerInput * (isDrifting ? 1.45 : 0.85);
+    this.camLeadX = THREE.MathUtils.damp(this.camLeadX, targetLead, 6.0, dt);
+    const targetBank = -steerInput * (isDrifting ? 0.052 : 0.024);
+    this.camBank = THREE.MathUtils.damp(this.camBank, targetBank, 7.0, dt);
+
     if (this.camMode === 0) {
-      this._camGoal.set(0, 4.1, -8.4).applyQuaternion(this._q).add(chassisVisual.position);
-      this._camTarget.set(0, 1.0, 2.8).applyQuaternion(this._q).add(chassisVisual.position);
+      this._camGoal.set(-this.camLeadX * 0.45, 3.85, -8.1 - this.camLag).applyQuaternion(this._q).add(chassisVisual.position);
+      this._camTarget.set(this.camLeadX, 1.05, 3.2).applyQuaternion(this._q).add(chassisVisual.position);
     } else if (this.camMode === 1) {
-      this._camGoal.set(0, 3.1, -4.6).applyQuaternion(this._q).add(chassisVisual.position);
-      this._camTarget.set(0, 0.5, -1.1).applyQuaternion(this._q).add(chassisVisual.position);
+      this._camGoal.set(0, 3.0, -4.5).applyQuaternion(this._q).add(chassisVisual.position);
+      this._camTarget.set(0, 0.52, -1.1).applyQuaternion(this._q).add(chassisVisual.position);
     } else {
       this._camGoal.set(0, 1.55, 0.65).applyQuaternion(this._q).add(chassisVisual.position);
-      this._camTarget.set(0, 1.2, 12.0).applyQuaternion(this._q).add(chassisVisual.position);
+      this._camTarget.set(this.camLeadX * 0.5, 1.18, 12.0).applyQuaternion(this._q).add(chassisVisual.position);
     }
 
-    const lerpAlpha = 1 - Math.exp(-9.5 * dt);
-    this.camera.position.lerp(this._camGoal, lerpAlpha);
+    const followLambda = this.camMode === 2 ? 22 : 9.2;
+    this.camera.position.x = THREE.MathUtils.damp(this.camera.position.x, this._camGoal.x, followLambda, dt);
+    this.camera.position.y = THREE.MathUtils.damp(this.camera.position.y, this._camGoal.y, followLambda, dt);
+    this.camera.position.z = THREE.MathUtils.damp(this.camera.position.z, this._camGoal.z, followLambda, dt);
 
     if (this.shakeAmp > 0.004) {
       this.camera.position.x += (Math.random() - 0.5) * this.shakeAmp;
-      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmp * 0.7;
+      this.camera.position.y += (Math.random() - 0.5) * this.shakeAmp * 0.72;
       this.shakeAmp *= Math.exp(-8.5 * dt);
     } else {
       this.shakeAmp = 0;
     }
 
-    const targetFov = 58 + Math.min(8, speedKmh * 0.08) + (turboActive ? 8.5 : 0);
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight);
+    const baseFov = aspect < 1.1 ? 66 : 56;
+    const targetFov = baseFov + Math.min(7.5, speedKmh * 0.075) + (turboActive ? 8.5 : 0);
     if (Math.abs(this.camera.fov - targetFov) > 0.05) {
-      this.camera.fov += (targetFov - this.camera.fov) * Math.min(1, dt * 7);
+      this.camera.fov = THREE.MathUtils.damp(this.camera.fov, targetFov, 7.0, dt);
       this.camera.updateProjectionMatrix();
     }
 
     this.camera.lookAt(this._camTarget);
+    if (this.camMode === 0 && Math.abs(this.camBank) > 0.001) {
+      this.camera.rotateZ(this.camBank);
+    }
 
+    this.skyDome.position.copy(this.camera.position);
+
+    const texelSize = (this.shadowFrustumHalf * 2) / this.shadowMapSize;
+    const snapX = Math.round(chassisVisual.position.x / texelSize) * texelSize;
+    const snapZ = Math.round(chassisVisual.position.z / texelSize) * texelSize;
     const off = this.currentPreset.sunOffset;
-    this.sun.position.set(chassisVisual.position.x + off[0], off[1], chassisVisual.position.z + off[2]);
-    this.sun.target.position.copy(chassisVisual.position);
+    this.sun.target.position.set(snapX, 0, snapZ);
+    this.sun.position.set(snapX + off[0], off[1], snapZ + off[2]);
   }
 
   projectToScreen(worldPos) {
-    const v = worldPos.clone().project(this.camera);
+    this._projVec.copy(worldPos).project(this.camera);
     return {
-      x: (v.x * 0.5 + 0.5) * window.innerWidth,
-      y: (-v.y * 0.5 + 0.5) * window.innerHeight,
-      visible: v.z < 1,
+      x: (this._projVec.x * 0.5 + 0.5) * window.innerWidth,
+      y: (-this._projVec.y * 0.5 + 0.5) * window.innerHeight,
+      visible: this._projVec.z < 1,
     };
   }
 

@@ -29,6 +29,7 @@ const hud = new HudController();
 
 const world = new CANNON.World({ gravity: new CANNON.Vec3(0, -9.81, 0) });
 world.broadphase = new CANNON.SAPBroadphase(world);
+world.allowSleep = true;
 world.defaultContactMaterial.friction = 0.55;
 
 const matRoad = new CANNON.Material('road');
@@ -172,7 +173,8 @@ function animate() {
 
   if (toyoyo) {
     const kmh = toyoyo.chassisBody.velocity.length() * 3.6;
-    engine.updateCamera(toyoyo.chassisVisual, dt, toyoyo.turboActive, kmh);
+    const steerInput = (keys.a ? 1 : 0) - (keys.d ? 1 : 0);
+    engine.updateCamera(toyoyo.chassisVisual, dt, toyoyo.turboActive, kmh, steerInput, toyoyo.isDrifting);
   }
   engine.render();
 }
