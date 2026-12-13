@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { enableShadows } from '../core/Engine.js';
 
+export const PIZZA_HQ = {
+  name: 'HOTBOX PizzaCafe HQ',
+  x: -4.2,
+  z: -36,
+};
+
 export const DELIVERIES = [
   { name: 'Police Precinct (NE)', x: 40,  z: 34,  cargoLabel: '6× Pepperoni Hotbox Stack' },
   { name: 'Grand Theater (NW)',   x: -40, z: 34,  cargoLabel: '6× Truffle Margherita Stack' },
@@ -58,9 +64,10 @@ export class CityWorld {
 
     this._buildGroundAndRoads(matRoad);
     this._buildCityBlocks(assets.cityKit.scene, matRoad);
+    this._buildPizzaCafeHQ(assets.pizzaCafe, matRoad);
     this._buildSpeedBumpsAndRamps(matRoad);
     this._buildExtras(assets, matProp, sound);
-    this._buildBeacon();
+    this._buildBeacons();
   }
 
   _buildGroundAndRoads(matRoad) {
@@ -158,6 +165,28 @@ export class CityWorld {
     });
     cwInst.instanceMatrix.needsUpdate = true;
     this.scene.add(cwInst);
+  }
+
+  _buildPizzaCafeHQ(pizzaCafeGltf, matRoad) {
+    if (pizzaCafeGltf) {
+      const hq = pizzaCafeGltf.scene.clone();
+      hq.position.set(-12.2, 0.02, -36);
+      hq.rotation.y = Math.PI / 2;
+      enableShadows(hq);
+      this.scene.add(hq);
+    }
+
+    const hqBody = new CANNON.Body({
+      mass: 0,
+      material: matRoad,
+      shape: new CANNON.Box(new CANNON.Vec3(3.2, 2.2, 4.3)),
+    });
+    hqBody.position.set(-12.2, 2.2, -36);
+    this.world.addBody(hqBody);
+
+    this.hqLight = new THREE.PointLight('#ff9f43', 0, 18, 1.5);
+    this.hqLight.position.set(-7.8, 3.2, -36);
+    this.scene.add(this.hqLight);
   }
 
   _buildCityBlocks(kit, matRoad) {
@@ -290,7 +319,7 @@ export class CityWorld {
     this.scene.add(rack);
 
     this.windsockMesh = assets.windsock.scene.clone();
-    this.windsockMesh.position.set(-8.5, 0, -34);
+    this.windsockMesh.position.set(-8.5, 0, -30.5);
     enableShadows(this.windsockMesh);
     this.scene.add(this.windsockMesh);
 
@@ -333,7 +362,7 @@ export class CityWorld {
     }
   }
 
-  _buildBeacon() {
+  _buildBeacons() {
     this.beaconGroup = new THREE.Group();
     const ring = new THREE.Mesh(
       new THREE.RingGeometry(2.8, 3.6, 32),
@@ -348,17 +377,41 @@ export class CityWorld {
     beam.position.y = 14;
     this.beaconGroup.add(ring, beam);
     this.scene.add(this.beaconGroup);
-    this.setDelivery(0);
+
+    this.hqPadGroup = new THREE.Group();
+    const hqRing = new THREE.Mesh(
+      new THREE.RingGeometry(2.4, 3.2, 32),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.25, 2.4, 1.05), side: THREE.DoubleSide, transparent: true, opacity: 0.92 })
+    );
+    hqRing.rotation.x = -Math.PI / 2;
+    hqRing.position.y = 0.07;
+    this.hqBeam = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.9, 2.0, 22, 20, 1, true),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(0.2, 2.1, 0.95), transparent: true, opacity: 0.14, side: THREE.DoubleSide, depthWrite: false })
+    );
+    this.hqBeam.position.y = 11;
+    this.hqPadGroup.add(hqRing, this.hqBeam);
+    this.hqPadGroup.position.set(PIZZA_HQ.x, 0, PIZZA_HQ.z);
+    this.scene.add(this.hqPadGroup);
+
+    this.setMissionTarget('deliver', 0);
   }
 
   setNightMode(isNight) {
     for (const b of this.lampBulbs) b.visible = isNight;
+    if (this.hqLight) this.hqLight.intensity = isNight ? 18 : 0;
     this.roadMat.roughness = isNight ? 0.56 : 0.82;
   }
 
-  setDelivery(idx) {
-    const d = DELIVERIES[idx];
+  setMissionTarget(phase, deliveryIdx) {
+    const d = DELIVERIES[deliveryIdx];
     this.beaconGroup.position.set(d.x, 0, d.z);
+    this.beaconGroup.visible = phase === 'deliver';
+    this.hqBeam.material.opacity = phase === 'pickup' ? 0.24 : 0.09;
+  }
+
+  setDelivery(idx) {
+    this.setMissionTarget('deliver', idx);
   }
 
   update() {
@@ -370,5 +423,6 @@ export class CityWorld {
       this.windsockMesh.rotation.y = Math.sin(performance.now() * 0.0018) * 0.22;
     }
     this.beaconGroup.rotation.y += 0.018;
+    this.hqPadGroup.rotation.y -= 0.016;
   }
 }

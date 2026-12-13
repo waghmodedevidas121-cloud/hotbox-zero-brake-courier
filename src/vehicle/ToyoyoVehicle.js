@@ -1,45 +1,117 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { enableShadows } from '../core/Engine.js';
+import { getVehicleSpec } from './VehicleCatalog.js';
 
 export class ToyoyoVehicle {
-  constructor(world, scene, assets, matBed) {
+  constructor(world, scene, assets, matBed, initialSpec = getVehicleSpec('toyoyo'), upgrades = {}) {
     this.world = world;
     this.scene = scene;
+    this.matBed = matBed;
+    this.spec = initialSpec;
+    this.upgrades = { thermo: 0, turbo: 0, straps: 0, suspension: 0, ...upgrades };
     this.currentSteer = 0;
     this.wheelVisuals = [];
     this.nitro = 100;
     this.turboActive = false;
     this.isDrifting = false;
+    this.isNight = false;
 
-    const COG_Y = 0.82;
     this.chassisBody = new CANNON.Body({
-      mass: 1150,
+      mass: this.spec.physics.mass,
       material: matBed,
       linearDamping: 0.04,
       angularDamping: 0.25,
     });
     this.chassisBody.allowSleep = false;
-
-    this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.86, 0.26, 2.08)), new CANNON.Vec3(0, -0.18, 0.04));
-    this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.82, 0.56, 0.92)), new CANNON.Vec3(0, 0.45, 0.65));
-    this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.76, 0.08, 0.88)), new CANNON.Vec3(0, 0.00, -1.24));
-    this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.08, 0.28, 0.90)), new CANNON.Vec3(0.76, 0.30, -1.24));
-    this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.08, 0.28, 0.90)), new CANNON.Vec3(-0.76, 0.30, -1.24));
-    this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.76, 0.24, 0.08)), new CANNON.Vec3(0, 0.26, -2.08));
-
-    this.chassisBody.position.set(0, 0.86, -36);
+    this.chassisBody.position.set(0, 0.92, -36);
     world.addBody(this.chassisBody);
 
     this.chassisVisual = new THREE.Group();
-    const cModel = assets.chassis.scene.clone();
-    enableShadows(cModel);
-    cModel.position.set(0, -COG_Y, 0);
-    this.chassisVisual.add(cModel);
     scene.add(this.chassisVisual);
 
-    this._setupLightsAndTurbo();
     this._setupDriftFX();
+    this._buildVehicleForSpec(this.spec, {
+      chassis: assets.chassis,
+      wheelL: assets.wheelL,
+      wheelR: assets.wheelR,
+    });
+  }
+
+  _clearVisualsAndVehicle() {
+    if (this.vehicle) {
+      this.vehicle.removeFromWorld(this.world);
+      this.vehicle = null;
+    }
+    while (this.chassisVisual.children.length > 0) {
+      this.chassisVisual.remove(this.chassisVisual.children[0]);
+    }
+    for (const w of this.wheelVisuals) {
+      this.scene.remove(w);
+    }
+    this.wheelVisuals.length = 0;
+    this.chassisBody.shapes.length = 0;
+    this.chassisBody.shapeOffsets.length = 0;
+    this.chassisBody.shapeOrientations.length = 0;
+  }
+
+  _buildVehicleForSpec(spec, vehicleAssets) {
+    this._clearVisualsAndVehicle();
+    this.spec = spec;
+    const p = spec.physics;
+    const isPickup = spec.id === 'toyoyo';
+
+    this.chassisBody.mass = p.mass;
+    this.chassisBody.updateMassProperties();
+
+    if (isPickup) {
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.86, 0.26, 2.08)), new CANNON.Vec3(0, -0.18, 0.04));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.82, 0.56, 0.92)), new CANNON.Vec3(0, 0.45, 0.65));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.76, 0.08, 0.88)), new CANNON.Vec3(0, 0.00, -1.24));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.08, 0.28, 0.90)), new CANNON.Vec3(0.76, 0.30, -1.24));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.08, 0.28, 0.90)), new CANNON.Vec3(-0.76, 0.30, -1.24));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.76, 0.24, 0.08)), new CANNON.Vec3(0, 0.26, -2.08));
+    } else {
+      const halfL = Math.max(1.5, Math.abs(p.frontZ) * 0.92);
+      const halfW = Math.max(0.65, Math.abs(p.wheels[0][0]) + 0.14);
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(halfW, 0.34, halfL)), new CANNON.Vec3(0, 0.06, 0));
+
+      const ry = p.cargoOffset.y - 0.14;
+      const rz = p.cargoOffset.z;
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.62, 0.05, 0.62)), new CANNON.Vec3(0, ry, rz));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.05, 0.16, 0.64)), new CANNON.Vec3( 0.60, ry + 0.14, rz));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.05, 0.16, 0.64)), new CANNON.Vec3(-0.60, ry + 0.14, rz));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.62, 0.16, 0.05)), new CANNON.Vec3(0, ry + 0.14, rz + 0.60));
+      this.chassisBody.addShape(new CANNON.Box(new CANNON.Vec3(0.62, 0.16, 0.05)), new CANNON.Vec3(0, ry + 0.14, rz - 0.60));
+    }
+    this.chassisBody.updateBoundingRadius();
+
+    const cModel = vehicleAssets.chassis.scene.clone();
+    enableShadows(cModel);
+    cModel.position.set(0, -p.cogY, 0);
+    this.chassisVisual.add(cModel);
+
+    if (!isPickup) {
+      const rackMat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.45, metalness: 0.6 });
+      const ry = p.cargoOffset.y - 0.14;
+      const rz = p.cargoOffset.z;
+      const trayBase = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.06, 1.24), rackMat);
+      trayBase.position.set(0, ry, rz);
+      trayBase.castShadow = true;
+      trayBase.receiveShadow = true;
+      this.chassisVisual.add(trayBase);
+
+      const railGeoX = new THREE.BoxGeometry(1.24, 0.12, 0.05);
+      const railGeoZ = new THREE.BoxGeometry(0.05, 0.12, 1.24);
+      const r1 = new THREE.Mesh(railGeoX, rackMat); r1.position.set(0, ry + 0.09, rz + 0.60);
+      const r2 = new THREE.Mesh(railGeoX, rackMat); r2.position.set(0, ry + 0.09, rz - 0.60);
+      const r3 = new THREE.Mesh(railGeoZ, rackMat); r3.position.set( 0.60, ry + 0.09, rz);
+      const r4 = new THREE.Mesh(railGeoZ, rackMat); r4.position.set(-0.60, ry + 0.09, rz);
+      this.chassisVisual.add(r1, r2, r3, r4);
+    }
+
+    this._setupLightsAndTurbo(p);
+    this.setNightMode(this.isNight);
 
     this.vehicle = new CANNON.RaycastVehicle({
       chassisBody: this.chassisBody,
@@ -48,15 +120,16 @@ export class ToyoyoVehicle {
       indexForwardAxis: 2,
     });
 
+    const suspMult = 1 + (this.upgrades.suspension || 0) * 0.12;
     const wheelOpts = {
-      radius: 0.3916,
+      radius: p.wheelRadius,
       directionLocal: new CANNON.Vec3(0, -1, 0),
-      suspensionStiffness: 48,
-      suspensionRestLength: 0.36,
-      frictionSlip: 7.5,
-      dampingRelaxation: 2.3,
-      dampingCompression: 4.4,
-      maxSuspensionForce: 100000,
+      suspensionStiffness: p.suspensionStiffness * suspMult,
+      suspensionRestLength: 0.34,
+      frictionSlip: p.grip * suspMult,
+      dampingRelaxation: 2.4,
+      dampingCompression: 4.5,
+      maxSuspensionForce: 110000,
       rollInfluence: 0.01,
       axleLocal: new CANNON.Vec3(-1, 0, 0),
       chassisConnectionPointLocal: new CANNON.Vec3(),
@@ -65,56 +138,71 @@ export class ToyoyoVehicle {
       useCustomSlidingRotationalSpeed: true,
     };
 
-    const wPos = [
-      [ 0.84, -0.18,  1.55, 'L'],
-      [-0.82, -0.18,  1.55, 'R'],
-      [ 0.90, -0.18, -1.01, 'L'],
-      [-0.90, -0.18, -1.01, 'R'],
-    ];
-
-    wPos.forEach(([x, y, z, side]) => {
+    p.wheels.forEach(([x, y, z, side]) => {
       wheelOpts.chassisConnectionPointLocal.set(x, y, z);
       this.vehicle.addWheel(wheelOpts);
-      const wMesh = (side === 'L' ? assets.wheelL : assets.wheelR).scene.clone();
+      const wMesh = (side === 'L' ? vehicleAssets.wheelL : vehicleAssets.wheelR).scene.clone();
       enableShadows(wMesh);
-      scene.add(wMesh);
+      this.scene.add(wMesh);
       this.wheelVisuals.push(wMesh);
     });
 
-    this.vehicle.addToWorld(world);
+    this.vehicle.addToWorld(this.world);
   }
 
-  _setupLightsAndTurbo() {
+  swapVehicle(spec, vehicleAssets, upgrades) {
+    if (upgrades) this.upgrades = { ...this.upgrades, ...upgrades };
+    const pos = this.chassisBody.position.clone();
+    const quat = this.chassisBody.quaternion.clone();
+    this._buildVehicleForSpec(spec, vehicleAssets);
+    this.chassisBody.position.set(pos.x, Math.max(1.05, pos.y + 0.2), pos.z);
+    this.chassisBody.quaternion.copy(quat);
+    this.chassisBody.velocity.set(0, 0, 0);
+    this.chassisBody.angularVelocity.set(0, 0, 0);
+    this.nitro = 100;
+  }
+
+  applyUpgrades(upgrades) {
+    this.upgrades = { ...this.upgrades, ...upgrades };
+    if (!this.vehicle) return;
+    const suspMult = 1 + (this.upgrades.suspension || 0) * 0.12;
+    for (const w of this.vehicle.wheelInfos) {
+      w.suspensionStiffness = this.spec.physics.suspensionStiffness * suspMult;
+      w.frictionSlip = this.spec.physics.grip * suspMult;
+    }
+  }
+
+  _setupLightsAndTurbo(p) {
     const headLensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 2.2, 1.8) });
     this.headLenses = [];
-    for (const sx of [0.62, -0.62]) {
-      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.16, 0.06), headLensMat);
-      lens.position.set(sx, 0.12, 2.22);
+    for (const sx of [p.headX, -p.headX]) {
+      const lens = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.06), headLensMat);
+      lens.position.set(sx, p.headY, p.frontZ);
       this.chassisVisual.add(lens);
       this.headLenses.push(lens);
     }
 
-    this.headlightBeam = new THREE.SpotLight('#fff4d6', 0, 55, Math.PI / 4.2, 0.45, 1.2);
-    this.headlightBeam.position.set(0, 0.45, 2.1);
+    this.headlightBeam = new THREE.SpotLight('#fff4d6', 0, 58, Math.PI / 4.2, 0.45, 1.2);
+    this.headlightBeam.position.set(0, 0.42, p.frontZ - 0.1);
     this.headlightTarget = new THREE.Object3D();
-    this.headlightTarget.position.set(0, -0.6, 18);
+    this.headlightTarget.position.set(0, -0.6, p.frontZ + 17);
     this.chassisVisual.add(this.headlightBeam, this.headlightTarget);
     this.headlightBeam.target = this.headlightTarget;
 
     this.tailMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 0.15, 0.1) });
-    for (const sx of [0.72, -0.72]) {
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.18, 0.06), this.tailMat);
-      tail.position.set(sx, 0.08, -2.14);
+    for (const sx of [p.tailX, -p.tailX]) {
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.15, 0.06), this.tailMat);
+      tail.position.set(sx, p.tailY, p.rearZ);
       this.chassisVisual.add(tail);
     }
 
-    const flameGeo = new THREE.ConeGeometry(0.14, 0.85, 8);
+    const flameGeo = new THREE.ConeGeometry(0.13, 0.85, 8);
     flameGeo.rotateX(-Math.PI / 2);
     this.flameMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 2.4, 3.4), transparent: true, opacity: 0.9 });
     this.flames = [];
-    for (const sx of [0.38, -0.38]) {
+    for (const sx of [0.34, -0.34]) {
       const f = new THREE.Mesh(flameGeo, this.flameMat);
-      f.position.set(sx, -0.34, -2.42);
+      f.position.set(sx, -0.26, p.rearZ - 0.28);
       f.visible = false;
       this.chassisVisual.add(f);
       this.flames.push(f);
@@ -157,31 +245,39 @@ export class ToyoyoVehicle {
   }
 
   setNightMode(isNight) {
-    this.headlightBeam.intensity = isNight ? 52 : 0;
-    for (const lens of this.headLenses) {
-      lens.visible = isNight;
+    this.isNight = isNight;
+    if (this.headlightBeam) this.headlightBeam.intensity = isNight ? 55 : 0;
+    if (this.headLenses) {
+      for (const lens of this.headLenses) lens.visible = isNight;
     }
   }
 
   applyControls(keys, dt, sound) {
+    const p = this.spec.physics;
+    const turboLv = this.upgrades.turbo || 0;
+    const suspLv = this.upgrades.suspension || 0;
+
     const speed = this.chassisBody.velocity.length();
-    const speedFactor = Math.max(0.42, 1.0 - speed * 0.022);
-    const maxSteer = 0.50 * speedFactor;
+    const speedFactor = Math.max(0.42, 1.0 - speed * 0.020);
+    const maxSteer = p.maxSteer * speedFactor;
     const targetSteer = (keys.a ? 1 : 0) * maxSteer + (keys.d ? -1 : 0) * maxSteer;
     this.currentSteer += (targetSteer - this.currentSteer) * Math.min(1, dt * 11);
 
     this.vehicle.setSteeringValue(this.currentSteer, 0);
     this.vehicle.setSteeringValue(this.currentSteer, 1);
 
+    const drainRate = Math.max(20, 36 - turboLv * 4.5);
+    const regenRate = 15 * (1 + turboLv * 0.18);
     this.turboActive = !!(keys.shift && keys.w && this.nitro > 4);
     if (this.turboActive) {
-      this.nitro = Math.max(0, this.nitro - dt * 36);
+      this.nitro = Math.max(0, this.nitro - dt * drainRate);
     } else {
-      this.nitro = Math.min(100, this.nitro + dt * 15);
+      this.nitro = Math.min(100, this.nitro + dt * regenRate);
     }
 
-    const maxSpeed = this.turboActive ? 38 : 28;
-    const maxForce = this.turboActive ? 7800 : 4800;
+    const boostMult = 1 + turboLv * 0.12;
+    const maxSpeed = this.turboActive ? p.turboSpeed * (1 + turboLv * 0.06) : p.maxSpeed;
+    const maxForce = this.turboActive ? p.turboForce * boostMult : p.engineForce;
     let engineForce = 0;
     if (keys.w && speed < maxSpeed) engineForce = -maxForce;
     if (keys.s && speed < 14) engineForce = maxForce * 0.72;
@@ -191,7 +287,8 @@ export class ToyoyoVehicle {
     this.vehicle.applyEngineForce(engineForce * 0.65, 2);
     this.vehicle.applyEngineForce(engineForce * 0.65, 3);
 
-    const rearGrip = keys.space && speed > 5 ? 2.4 : 7.5;
+    const baseGrip = p.grip * (1 + suspLv * 0.12);
+    const rearGrip = keys.space && speed > 5 ? 2.4 : baseGrip;
     this.vehicle.wheelInfos[2].frictionSlip = rearGrip;
     this.vehicle.wheelInfos[3].frictionSlip = rearGrip;
 
@@ -266,7 +363,7 @@ export class ToyoyoVehicle {
   }
 
   reset() {
-    this.chassisBody.position.set(0, 0.86, -36);
+    this.chassisBody.position.set(0, 0.92, -36);
     this.chassisBody.quaternion.set(0, 0, 0, 1);
     this.chassisBody.velocity.set(0, 0, 0);
     this.chassisBody.angularVelocity.set(0, 0, 0);

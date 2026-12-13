@@ -10,6 +10,8 @@ export class CargoManager {
     this.matCargo = matCargo;
     this.sound = sound;
     this.items = [];
+    this.activeOffset = { y: 0.42, z: -1.18 };
+    this.strapLevel = 0;
 
     this._invQ = new CANNON.Quaternion();
     this._localRel = new CANNON.Vec3();
@@ -36,7 +38,7 @@ export class CargoManager {
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0.22, depthWrite: false });
       const m = new THREE.Sprite(mat);
       this.scene.add(m);
-      this.steamParticles.push({ mesh: m, life: Math.random(), ox: (Math.random() - 0.5) * 0.85, oz: -0.85 - Math.random() * 0.85 });
+      this.steamParticles.push({ mesh: m, life: Math.random(), ox: (Math.random() - 0.5) * 0.72, oz: (Math.random() - 0.5) * 0.72 });
     }
   }
 
@@ -48,31 +50,43 @@ export class CargoManager {
     this.items.length = 0;
   }
 
-  spawn(chassisBody, tier, state) {
+  spawn(chassisBody, tier, state, vehicleSpec = null, strapLevel = 0, startTemp = 92) {
     this.clear();
-    state.temp = 92;
+    state.temp = startTemp;
     state.intact = 100;
+    this.strapLevel = strapLevel;
+
+    const isPickup = !vehicleSpec || vehicleSpec.id === 'toyoyo';
+    const off = vehicleSpec ? vehicleSpec.physics.cargoOffset : { y: 0.42, z: -1.18 };
+    this.activeOffset = off;
+
+    const baseY = isPickup ? 0.14 : off.y;
+    const baseZ = isPickup ? -1.10 : off.z;
+    const spreadX = isPickup ? 0.30 : 0.26;
 
     const q = chassisBody.quaternion;
     const p = chassisBody.position;
 
     const specs = tier === 1
       ? [
-          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [-0.30, 0.14, -1.10] },
-          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [-0.30, 0.22, -1.10] },
-          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [-0.30, 0.30, -1.10] },
-          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [ 0.30, 0.14, -1.10] },
-          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [ 0.30, 0.22, -1.10] },
-          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [ 0.30, 0.30, -1.10] },
+          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [-spreadX, baseY,        baseZ] },
+          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [-spreadX, baseY + 0.08, baseZ] },
+          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [-spreadX, baseY + 0.16, baseZ] },
+          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [ spreadX, baseY,        baseZ] },
+          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [ spreadX, baseY + 0.08, baseZ] },
+          { asset: 'pizzaBox', type: 'box', mass: 1.6, half: [0.25, 0.036, 0.25], local: [ spreadX, baseY + 0.16, baseZ] },
         ]
       : [
-          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [-0.30, 0.14, -1.00] },
-          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [-0.30, 0.22, -1.00] },
-          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [ 0.30, 0.14, -1.00] },
-          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [ 0.30, 0.22, -1.00] },
-          { asset: 'castPot',    type: 'metal', mass: 4.5, half: [0.19, 0.14, 0.19],  local: [-0.28, 0.22, -1.52], scale: 1.45 },
-          { asset: 'sushiBoard', type: 'box',   mass: 1.4, half: [0.22, 0.04, 0.16],  local: [ 0.28, 0.16, -1.52], scale: 1.45 },
+          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [-spreadX, baseY,        baseZ + 0.14] },
+          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [-spreadX, baseY + 0.08, baseZ + 0.14] },
+          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [ spreadX, baseY,        baseZ + 0.14] },
+          { asset: 'pizzaBox',   type: 'box',   mass: 1.6, half: [0.25, 0.036, 0.25], local: [ spreadX, baseY + 0.08, baseZ + 0.14] },
+          { asset: 'castPot',    type: 'metal', mass: 4.2, half: [0.18, 0.14, 0.18],  local: [-spreadX, baseY + 0.08, baseZ - 0.34], scale: 1.38 },
+          { asset: 'sushiBoard', type: 'box',   mass: 1.4, half: [0.21, 0.04, 0.15],  local: [ spreadX, baseY + 0.02, baseZ - 0.34], scale: 1.38 },
         ];
+
+    const linDamp = Math.min(0.45, 0.08 + strapLevel * 0.09);
+    const angDamp = Math.min(0.65, 0.25 + strapLevel * 0.11);
 
     for (const sp of specs) {
       const mesh = this.assets[sp.asset].scene.clone();
@@ -84,8 +98,8 @@ export class CargoManager {
         mass: sp.mass,
         material: this.matCargo,
         shape: new CANNON.Box(new CANNON.Vec3(...sp.half)),
-        linearDamping: 0.08,
-        angularDamping: 0.25,
+        linearDamping: linDamp,
+        angularDamping: angDamp,
       });
       const worldPos = p.vadd(q.vmult(new CANNON.Vec3(...sp.local)));
       body.position.copy(worldPos);
@@ -97,7 +111,7 @@ export class CargoManager {
         if (v > 3.2) {
           this.sound.playImpact(v, sp.type);
           if (v > 5.2 && !state.finished) {
-            state.intact = Math.max(0, state.intact - Math.round((v - 4.5) * 2.2));
+            state.intact = Math.max(0, state.intact - Math.round((v - 4.5) * 2.0));
           }
         }
       });
@@ -111,13 +125,21 @@ export class CargoManager {
     chassisBody.quaternion.inverse(this._invQ);
     let inBed = 0;
 
+    const cz = this.activeOffset.z;
+    const cy = this.activeOffset.y;
+
     for (const c of this.items) {
       c.mesh.position.copy(c.body.interpolatedPosition);
       c.mesh.quaternion.copy(c.body.interpolatedQuaternion);
 
       c.body.position.vsub(chassisBody.position, this._localRel);
       this._invQ.vmult(this._localRel, this._localRel);
-      const inside = Math.abs(this._localRel.x) < 0.92 && this._localRel.z < -0.15 && this._localRel.z > -2.35 && this._localRel.y > -0.25 && this._localRel.y < 1.5;
+      const inside =
+        Math.abs(this._localRel.x) < 0.95 &&
+        Math.abs(this._localRel.z - cz) < 1.15 &&
+        this._localRel.y > cy - 0.70 &&
+        this._localRel.y < cy + 1.45;
+
       if (inside) {
         inBed++;
       } else if (!c.dropped) {
@@ -133,7 +155,7 @@ export class CargoManager {
     for (const sp of this.steamParticles) {
       sp.life += dt * 0.72;
       if (sp.life > 1) sp.life -= 1;
-      this._v1.set(sp.ox, 0.42 + sp.life * 0.95, sp.oz).applyQuaternion(this._q1).add(chassisVisual.position);
+      this._v1.set(sp.ox, cy + 0.12 + sp.life * 0.95, cz + sp.oz).applyQuaternion(this._q1).add(chassisVisual.position);
       sp.mesh.position.copy(this._v1);
       sp.mesh.scale.setScalar(0.32 + sp.life * 0.58);
       sp.mesh.material.opacity = Math.sin(sp.life * Math.PI) * steamAlpha;
