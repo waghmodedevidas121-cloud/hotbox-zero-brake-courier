@@ -1,0 +1,14 @@
+{
+  "name": "hotbox-juice-lab-3d",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Juice Lab & Smoothie Express 3D (evolving from HOTBOX Zero-Brake Courier) — Three.js + cannon-es + CC0 3D asset downloader",
+  "scripts": {
+    "download-assets": "node scripts/download_assets.mjs",
+    "download-assets:force": "node scripts/download_assets.mjs --force"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
