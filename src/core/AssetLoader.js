@@ -4,6 +4,7 @@ const ASSET_MAP = {
   chassis:    'toyoyo_chassis.glb',
   wheelL:     'toyoyo_wheel_l.glb',
   wheelR:     'toyoyo_wheel_r.glb',
+  pizzaCafe:  'pizza_cafe_hq.glb',
   pizzaBox:   'pizza_box_closed.glb',
   cone:       'cone.glb',
   oildrum:    'oildrum.glb',
@@ -13,6 +14,10 @@ const ASSET_MAP = {
   castPot:    'potCastIron.glb',
   sushiBoard: 'sushiServingBoard.glb',
 };
+
+const OPTIONAL_KEYS = new Set(['pizzaCafe']);
+const _loader = new GLTFLoader();
+const _vehicleCache = new Map();
 
 function base64ToArrayBuffer(b64) {
   const bin = atob(b64.trim());
@@ -39,19 +44,53 @@ async function fetchGlbBuffer(filename) {
   return base64ToArrayBuffer(b64Text);
 }
 
+async function parseGlb(filename) {
+  const buffer = await fetchGlbBuffer(filename);
+  return new Promise((resolve, reject) => _loader.parse(buffer, '', resolve, reject));
+}
+
 export async function loadAllAssets(onProgress) {
-  const loader = new GLTFLoader();
+  let manifest = {};
+  try {
+    const manifestRes = await fetch('./assets/manifest.json');
+    if (manifestRes.ok) manifest = await manifestRes.json();
+  } catch (_) {}
+
   const entries = Object.entries(ASSET_MAP);
   const assets = {};
   let done = 0;
 
   await Promise.all(entries.map(async ([key, filename]) => {
-    const buffer = await fetchGlbBuffer(filename);
-    const gltf = await new Promise((resolve, reject) => loader.parse(buffer, '', resolve, reject));
-    assets[key] = gltf;
+    try {
+      assets[key] = await parseGlb(filename);
+    } catch (err) {
+      if (OPTIONAL_KEYS.has(key)) {
+        assets[key] = null;
+      } else {
+        throw err;
+      }
+    }
     done++;
     if (onProgress) onProgress(done, entries.length, filename);
   }));
 
-  return { assets };
+  _vehicleCache.set('toyoyo', {
+    chassis: assets.chassis,
+    wheelL: assets.wheelL,
+    wheelR: assets.wheelR,
+  });
+
+  return { assets, manifest };
+}
+
+export async function loadVehicleAssets(spec) {
+  if (_vehicleCache.has(spec.id)) return _vehicleCache.get(spec.id);
+  const [chassis, wheelL, wheelR] = await Promise.all([
+    parseGlb(spec.files.chassis),
+    parseGlb(spec.files.wheelL),
+    parseGlb(spec.files.wheelR),
+  ]);
+  const bundle = { chassis, wheelL, wheelR };
+  _vehicleCache.set(spec.id, bundle);
+  return bundle;
 }
